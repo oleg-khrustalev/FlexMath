@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Apex Browser</title>
+<!-- Lumen Web: a simple browser that runs every site through Scramjet (libcurl over a Wisp relay). Lumen's Browser app shows it
+     inside its window (?embed=1) and drives it by messages; opened on its own it has its own small bar.
+     It lives on its own address (lumen-web) because a website opened here can reach anything else on the same address. -->
+<style>
+/* Lumen's look: its glass, accent, Inter, line icons, squircle app tiles, and a soft wash of the Dune wallpaper's colours */
+:root { --acc: #0a84ff; --ink: #1d1d1f; --mute: #6e6e73; --line: rgba(0,0,0,.1); --glass: rgba(255,255,255,.62); --glass2: rgba(255,255,255,.82); --hover: rgba(0,0,0,.06); --field: rgba(0,0,0,.05);
+  --wash: radial-gradient(1100px 620px at 12% -10%, #ffd9b8 0%, transparent 60%), radial-gradient(900px 600px at 100% 0%, #ffc2c7 0%, transparent 55%), radial-gradient(1000px 700px at 50% 120%, #e6d4f5 0%, transparent 60%), #fbf4f1;
+  --shadow: 0 10px 34px rgba(60,20,50,.14), 0 0 0 .5px rgba(0,0,0,.08); }
+@media (prefers-color-scheme: dark) { :root:not(.light) { --ink: #f2f2f7; --mute: #a1a1a8; --line: rgba(255,255,255,.11); --glass: rgba(44,40,52,.55); --glass2: rgba(44,44,50,.86); --hover: rgba(255,255,255,.08); --field: rgba(255,255,255,.07);
+  --wash: radial-gradient(1100px 620px at 12% -10%, #5a2a48 0%, transparent 60%), radial-gradient(900px 600px at 100% 0%, #3d1f4f 0%, transparent 55%), radial-gradient(1000px 700px at 50% 120%, #4a2232 0%, transparent 60%), #17141c;
+  --shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.08); } }
+:root.dark { --ink: #f2f2f7; --mute: #a1a1a8; --line: rgba(255,255,255,.11); --glass: rgba(44,40,52,.55); --glass2: rgba(44,44,50,.86); --hover: rgba(255,255,255,.08); --field: rgba(255,255,255,.07);
+  --wash: radial-gradient(1100px 620px at 12% -10%, #5a2a48 0%, transparent 60%), radial-gradient(900px 600px at 100% 0%, #3d1f4f 0%, transparent 55%), radial-gradient(1000px 700px at 50% 120%, #4a2232 0%, transparent 60%), #17141c;
+  --shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.08); }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; color: var(--ink); font: 13px/1.4 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { display: flex; flex-direction: column; overflow: hidden; background: var(--wash); }
+button, input { font: inherit; color: inherit; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* the bar (only when opened on its own; inside Lumen the window's own bar drives it) */
+#bar { display: flex; gap: 2px; align-items: center; height: 46px; padding: 0 10px; background: var(--glass); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); border-bottom: .5px solid var(--line); position: relative; z-index: 2; }
+.embed #bar { display: none; }
+.mark { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 13px; background: linear-gradient(135deg, #ff9f6b, #b24a7a); margin-right: 8px; flex: none; }
+#bar button { width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; display: grid; place-items: center; cursor: default; }
+#bar button:hover:not(:disabled) { background: var(--hover); }
+#bar button:disabled { opacity: .35; }
+.addrbox { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 0 10px; }
+#addr { width: min(620px, 100%); height: 30px; border: 0; border-radius: 8px; padding: 0 12px; background: var(--field); text-align: center; outline: none; box-shadow: inset 0 0 0 .5px var(--line); }
+#addr:focus { text-align: left; box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent); background: var(--glass2); }
+#load { position: relative; height: 2px; margin-bottom: -2px; z-index: 3; background: linear-gradient(90deg, var(--acc), #5e5ce6); width: 0; opacity: 0; transition: width .4s, opacity .4s; }
+#load.on { width: 75%; opacity: 1; transition: width 8s cubic-bezier(.1,.7,.3,1), opacity .2s; }
+#view { flex: 1; position: relative; }
+/* start page */
+#home { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: clamp(40px, 11vh, 100px) 16px 30px; }
+.logo { width: 64px; height: 64px; border-radius: 17px; display: grid; place-items: center; color: #fff; font-size: 34px; background: linear-gradient(135deg, #ffb27a, #ff7a6b 45%, #b24a7a); box-shadow: 0 8px 24px rgba(178,74,122,.35), inset 0 1px 0 rgba(255,255,255,.35); margin-bottom: 16px; flex: none; }
+#hi { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.5px; text-align: center; }
+#home .sub { color: var(--mute); margin: 4px 0 24px; font-size: 13px; text-align: center; }
+.search { width: min(580px, 100%); height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--shadow); color: var(--mute); }
+.search:focus-within { box-shadow: var(--shadow), 0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent); }
+#q { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font-size: 15px; color: var(--ink); }
+#q::placeholder { color: var(--mute); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 14px 10px; width: min(580px, 100%); justify-content: center; margin-top: 26px; padding: 16px 10px; border-radius: 18px; background: var(--glass); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--shadow); }
+.tiles a { display: flex; flex-direction: column; align-items: center; gap: 7px; color: inherit; text-decoration: none; font-size: 12px; cursor: default; border-radius: 10px; padding: 6px 0; }
+.tiles a:hover { background: var(--hover); }
+.tiles i { width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 21px; font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .15s; }
+.tiles a:active i { transform: scale(.94); }
+#status { margin-top: 22px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--mute); font-size: 12px; box-shadow: 0 0 0 .5px var(--line); }
+#status b { width: 7px; height: 7px; border-radius: 50%; background: #ff9f0a; box-shadow: 0 0 0 3px color-mix(in srgb, #ff9f0a 25%, transparent); }
+#status.ok b { background: #30d158; box-shadow: 0 0 0 3px color-mix(in srgb, #30d158 25%, transparent); }
+#status.bad b { background: #ff453a; box-shadow: 0 0 0 3px color-mix(in srgb, #ff453a 25%, transparent); }
+#status button { border: 0; background: var(--acc); color: #fff; border-radius: 6px; padding: 3px 10px; cursor: default; }
+#who { margin-top: 10px; color: var(--mute); font-size: 11.5px; text-align: center; }
+#status { transition: opacity .6s; } #status.gone { opacity: 0; pointer-events: none; }
+.tiles i svg { width: 26px; height: 26px; stroke-width: 2; }
+.tiles i svg .fill { fill: currentColor; stroke: none; }
+/* recently visited */
+/* Dune-style waves along the bottom of the start page */
+#home > *:not(.waves) { position: relative; z-index: 1; }
+.waves { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 34vh; min-height: 160px; pointer-events: none; z-index: 0; }
+.waves path { stroke: none; }
+.waves path:nth-child(1) { fill: #ffb48a; opacity: .28; } .waves path:nth-child(2) { fill: #f08a7a; opacity: .22; } .waves path:nth-child(3) { fill: #c2577f; opacity: .16; }
+:root.dark .waves path:nth-child(1) { fill: #7a3550; opacity: .35; } :root.dark .waves path:nth-child(2) { fill: #5a2550; opacity: .4; } :root.dark .waves path:nth-child(3) { fill: #3a1745; opacity: .55; }
+@media (prefers-color-scheme: dark) { :root:not(.light) .waves path:nth-child(1) { fill: #7a3550; opacity: .35; } :root:not(.light) .waves path:nth-child(2) { fill: #5a2550; opacity: .4; } :root:not(.light) .waves path:nth-child(3) { fill: #3a1745; opacity: .55; } }
+/* the loading card while a site opens (sites come through the relay, so the first paint can take a few seconds) */
+#veil { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: var(--wash); transition: opacity .25s; }
+#veil.out { opacity: 0; pointer-events: none; }
+#veil .card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 34px; border-radius: 18px; background: var(--glass); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--shadow); max-width: calc(100% - 32px); }
+#veil .site { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 20px; font-weight: 700; position: relative; }
+#veil .site::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2.5px solid transparent; border-top-color: var(--acc); border-right-color: color-mix(in srgb, var(--acc) 40%, transparent); animation: spin .9s linear infinite; }
+#veil .t { font-weight: 600; font-size: 14px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#veil .s { color: var(--mute); font-size: 12px; margin-top: -8px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* the start page eases in */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+#home:not([hidden]) > :not(.waves) { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+#home > :nth-child(3) { animation-delay: .04s !important; } #home > :nth-child(4) { animation-delay: .08s !important; } #home > :nth-child(5) { animation-delay: .12s !important; } #home > :nth-child(6) { animation-delay: .16s !important; } #home > :nth-child(7) { animation-delay: .2s !important; }
+@media (prefers-reduced-motion: reduce) { #home > * { animation: none !important; } #veil .site::after { animation-duration: 3s; } }
+/* YouTube videos: YouTube's own player straight from youtube.com (through the relay it asks to sign in) */
+.yt { position: absolute; inset: 0; z-index: 3; overflow: auto; background: #0f0d12; color: #f2f2f7; display: flex; flex-direction: column; align-items: center; padding: 18px 16px 24px; }
+.yt .pl { width: min(100%, calc((100vh - 160px) * 16 / 9)); max-width: 1280px; aspect-ratio: 16 / 9; flex: none; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.yt.short .pl { width: min(100%, calc((100vh - 160px) * 9 / 16)); aspect-ratio: 9 / 16; }
+.yt iframe { position: static; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+.yt .info { width: min(100%, calc((100vh - 160px) * 16 / 9)); max-width: 1280px; display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.yt.short .info { width: min(100%, 520px); }
+.yt .info div { flex: 1; min-width: 0; }
+.yt h2 { margin: 0; font-size: 16px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.yt .by { color: #a1a1a8; font-size: 12.5px; margin-top: 3px; }
+.yt button { border: 0; border-radius: 99px; padding: 7px 14px; background: rgba(255,255,255,.1); color: #f2f2f7; cursor: default; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.yt button:hover { background: rgba(255,255,255,.18); }
+
+/* ---------- tabs: a row under the toolbar, equal widths, the open one raised (the Mac browser look) ---------- */
+:root { --tabbar: #e4e3e8; --tabon: #f7f7f9; }
+@media (prefers-color-scheme: dark) { :root:not(.light) { --tabbar: #1c1b21; --tabon: #3b3a43; } }
+:root.dark { --tabbar: #1c1b21; --tabon: #3b3a43; }
+#tabs { display: flex; align-items: center; gap: 4px; height: 34px; flex: none; padding: 0 6px; background: var(--tabbar); border-bottom: .5px solid var(--line); position: relative; z-index: 2; }
+#tabrow { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; }
+#tabrow::-webkit-scrollbar { display: none; }
+.tab { flex: 1 1 0; min-width: 104px; height: 26px; position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 26px; border-radius: 7px; font-size: 12px; color: var(--mute); cursor: default; user-select: none; }
+.tab::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--line); }
+.tab:first-child::before, .tab.on::before, .tab.on + .tab::before, .tab:hover::before, .tab:hover + .tab::before, .tab.drag::before, .tab.drag + .tab::before { opacity: 0; }
+.tab:hover:not(.on) { background: var(--hover); }
+.tab.on { background: var(--tabon); color: var(--ink); font-weight: 500; box-shadow: 0 0 0 .5px var(--line), 0 1px 3px rgba(0,0,0,.08); }
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ic { width: 16px; height: 16px; flex: none; border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; font-style: normal; color: #fff; overflow: hidden; }
+.ic img { width: 100%; height: 100%; object-fit: contain; }
+.ic svg { width: 70%; height: 70%; stroke: none; fill: #fff; }
+.tab.ld .ic { width: 13px; height: 13px; background: none !important; border: 2px solid color-mix(in srgb, var(--mute) 30%, transparent); border-top-color: var(--acc); border-radius: 50%; animation: spin .8s linear infinite; }
+.tab.ld .ic > *, .tab.ld .ic { font-size: 0; } .tab.ld .ic > * { display: none; }
+.tab .x { position: absolute; left: 4px; top: 4px; width: 18px; height: 18px; border: 0; padding: 0; border-radius: 5px; background: none; display: grid; place-items: center; opacity: 0; color: var(--mute); }
+.tab:hover .x { opacity: 1; } .tab .x:hover { background: var(--hover); color: var(--ink); }
+.tab .x svg { width: 11px; height: 11px; stroke-width: 2.4; }
+.tab.drag { z-index: 2; background: var(--tabon); box-shadow: 0 4px 14px rgba(0,0,0,.18), 0 0 0 .5px var(--line); }
+.tbtn { width: 28px; height: 26px; flex: none; border: 0; border-radius: 7px; background: none; display: grid; place-items: center; color: var(--mute); cursor: default; }
+.tbtn:hover { background: var(--hover); color: var(--ink); }
+.pane { position: absolute; inset: 0; }
+.pane > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+#home { z-index: 2; background: var(--wash); padding-top: clamp(28px, 7vh, 64px); }
+/* start page: Favorites and Recently Visited */
+.col { width: min(720px, 100%); }
+.col h3 { margin: 0 0 12px; font-size: 17px; font-weight: 700; letter-spacing: -.2px; display: flex; align-items: baseline; justify-content: space-between; }
+.col h3 button { border: 0; background: none; color: var(--acc); font-size: 12.5px; font-weight: 500; cursor: default; padding: 0; }
+.favs { display: grid; grid-template-columns: repeat(auto-fill, 86px); gap: 16px 8px; margin-bottom: 30px; }
+.favs a { display: flex; flex-direction: column; align-items: center; gap: 7px; color: inherit; text-decoration: none; font-size: 12px; cursor: default; border-radius: 12px; padding: 8px 0 6px; }
+.favs a:hover { background: var(--hover); }
+.favs i { width: 60px; height: 60px; border-radius: 15px; display: grid; place-items: center; color: #fff; font-style: normal; box-shadow: 0 3px 10px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .15s; }
+.favs a:active i { transform: scale(.94); }
+.favs i svg { width: 28px; height: 28px; stroke-width: 2; }
+.favs i svg .fill { fill: currentColor; stroke: none; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 26px; }
+.cards a { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(24px) saturate(170%); -webkit-backdrop-filter: blur(24px) saturate(170%); box-shadow: 0 0 0 .5px var(--line), 0 2px 8px rgba(0,0,0,.06); color: inherit; text-decoration: none; cursor: default; transition: transform .12s; }
+.cards a:hover { transform: translateY(-1px); background: var(--glass2); }
+.cards .ic { width: 30px; height: 30px; border-radius: 8px; font-size: 14px; }
+.cards span { display: flex; flex-direction: column; min-width: 0; }
+.cards b, .cards small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cards b { font-weight: 550; font-size: 12.5px; } .cards small { color: var(--mute); font-size: 11.5px; }
+/* all tabs at once */
+#ov { position: absolute; inset: 0; z-index: 5; overflow: auto; background: var(--wash); padding: 16px 22px 30px; animation: ovin .18s ease-out; }
+@keyframes ovin { from { opacity: 0; } }
+.ovh { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.ovh b { flex: 1; font-size: 15px; }
+.ovh button { border: 0; border-radius: 8px; padding: 6px 12px; background: var(--glass2); box-shadow: 0 0 0 .5px var(--line); cursor: default; display: flex; align-items: center; gap: 5px; }
+.ovh button:hover { background: var(--tabon); }
+.ovg { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+.tcard { border-radius: 12px; overflow: hidden; background: var(--glass2); box-shadow: var(--shadow); position: relative; cursor: default; transition: transform .12s; }
+.tcard:hover { transform: translateY(-2px); } .tcard.on { box-shadow: var(--shadow), 0 0 0 3px var(--acc); }
+.tcard .pv { aspect-ratio: 16 / 10; display: grid; place-items: center; }
+.tcard .pv .ic { width: 54px; height: 54px; border-radius: 14px; font-size: 24px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.tcard .ft { display: flex; align-items: center; gap: 7px; padding: 8px 10px; font-size: 12px; border-top: .5px solid var(--line); }
+.tcard .ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcard .x { position: absolute; top: 7px; left: 7px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--glass2); box-shadow: 0 0 0 .5px var(--line); display: grid; place-items: center; opacity: 0; color: var(--ink); }
+.tcard:hover .x { opacity: 1; } .tcard .x svg { width: 11px; height: 11px; stroke-width: 2.4; }
+/* the tab menu (right-click a tab) */
+#ctx { position: fixed; z-index: 9; min-width: 200px; padding: 5px; border-radius: 9px; background: var(--glass2); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--shadow); }
+#ctx button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; border-radius: 5px; cursor: default; }
+#ctx button:hover:not(:disabled) { background: var(--acc); color: #fff; } #ctx button:disabled { opacity: .4; }
+#ctx hr { border: 0; border-top: .5px solid var(--line); margin: 4px 6px; }
+.appmode #bar, .appmode #tabs, .appmode #load { display: none; }
+.appmode body, .appmode #veil { background: #000; } .appmode #veil .card { background: rgba(40,40,46,.8); color: #f2f2f7; }
+/* all tabs: the real pages sit under see-through card tops */
+#view.ovmode::before { content: ""; position: absolute; inset: 0; z-index: 3; background: var(--wash); }
+#view.ovmode .pane { z-index: 4; transform-origin: 0 0; pointer-events: none; }
+#view.ovmode #ov { background: transparent; }
+.tcard { background: none; } .tcard .ft { background: var(--glass2); }
+.tcard .pv { aspect-ratio: var(--ar, 1.6); }
+.tcard .pv.live { background: transparent !important; } .tcard .pv.live .ic { display: none; }
+.tcard .x { z-index: 1; }
+/* ---------- the start page: drifting colour, a big clock, search, and glass panels ---------- */
+#home { padding: clamp(30px, 9vh, 90px) 16px 40px; }
+#home > .sky { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; animation: none !important; }
+.sky i { position: absolute; width: 52vmax; height: 52vmax; border-radius: 50%; filter: blur(80px); opacity: .5; animation: drift 28s ease-in-out infinite alternate; }
+.sky i:nth-child(1) { background: #ffa36b; left: -16vmax; top: -22vmax; }
+.sky i:nth-child(2) { background: #c46bdc; right: -18vmax; top: -14vmax; animation-duration: 34s; animation-delay: -9s; }
+.sky i:nth-child(3) { background: #ff6b8e; left: 26%; bottom: -34vmax; opacity: .38; animation-duration: 40s; animation-delay: -17s; }
+:root.dark .sky i { opacity: .3; } :root.dark .sky i:nth-child(1) { background: #b0476a; } :root.dark .sky i:nth-child(2) { background: #5d3aa6; } :root.dark .sky i:nth-child(3) { background: #c2415c; opacity: .22; }
+@media (prefers-color-scheme: dark) { :root:not(.light) .sky i { opacity: .3; } :root:not(.light) .sky i:nth-child(1) { background: #b0476a; } :root:not(.light) .sky i:nth-child(2) { background: #5d3aa6; } :root:not(.light) .sky i:nth-child(3) { background: #c2415c; opacity: .22; } }
+@keyframes drift { to { transform: translate(7vmax, 5vmax) scale(1.14); } }
+.hero { text-align: center; margin-bottom: 24px; }
+#clock { font-size: clamp(56px, 10vw, 92px); font-weight: 300; letter-spacing: -2.5px; line-height: 1; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, var(--ink) 30%, color-mix(in srgb, var(--ink) 55%, transparent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#today { margin-top: 10px; color: var(--mute); font-size: 14px; font-weight: 500; }
+#home .search { width: min(640px, 100%); height: 54px; border-radius: 17px; margin-bottom: 26px; padding: 0 8px 0 20px; }
+#home .search svg { width: 18px; height: 18px; }
+#home .search kbd { font: 600 11px/1 inherit; color: var(--mute); padding: 6px 9px; border-radius: 8px; background: var(--field); box-shadow: inset 0 0 0 .5px var(--line); opacity: 0; transition: opacity .15s; }
+#home .search:focus-within kbd { opacity: 1; }
+.panel { width: min(740px, 100%); padding: 16px 18px 18px; margin-bottom: 16px; border-radius: 20px; background: var(--glass); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--shadow); }
+.panel h3 { margin: 0 0 12px; font-size: 12px; font-weight: 650; color: var(--mute); text-transform: uppercase; letter-spacing: .07em; display: flex; justify-content: space-between; align-items: baseline; }
+.panel h3 button { border: 0; background: none; color: var(--acc); font-size: 12.5px; font-weight: 550; text-transform: none; letter-spacing: 0; cursor: default; padding: 0; }
+.panel .favs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px 4px; margin: 0; }
+.favs a { position: relative; padding: 10px 2px 8px; }
+.favs a span { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.favs i { position: relative; width: 58px; height: 58px; font-size: 24px; font-weight: 700; transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s; }
+.favs i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, rgba(255,255,255,.26), transparent 48%); pointer-events: none; }
+.favs a:hover { background: none; } .favs a:hover i { transform: translateY(-3px) scale(1.05); box-shadow: 0 10px 22px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.25); }
+.favs .add i { background: var(--field) !important; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--mute); } .favs .add i::after { display: none; }
+.favs .rm { position: absolute; top: 4px; right: calc(50% - 36px); width: 20px; height: 20px; border-radius: 50%; display: none; place-items: center; background: #8e8e93; color: #fff; z-index: 2; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.favs .rm svg { width: 10px; height: 10px; stroke-width: 3; }
+.editing .favs .rm { display: grid; } .editing .favs a:not(.add) i { animation: wig .28s ease-in-out infinite alternate; } .editing .favs .add { display: none; }
+@keyframes wig { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+#fadd { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+#fadd[hidden] { display: none; }
+#fadd input { flex: 1 1 150px; min-width: 0; height: 34px; border: 0; border-radius: 9px; padding: 0 12px; background: var(--field); box-shadow: inset 0 0 0 .5px var(--line); outline: none; }
+#fadd input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent); }
+#fadd input.bad { box-shadow: 0 0 0 2px #ff453a; }
+#fadd button { height: 34px; border: 0; border-radius: 9px; padding: 0 16px; background: var(--acc); color: #fff; font-weight: 550; cursor: default; }
+#fadd button[type=button] { background: var(--field); color: var(--ink); }
+.panel .cards { margin: 0; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.panel .cards a { position: relative; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.panel .cards a:hover { background: var(--hover); transform: translateY(-1px); }
+.cards .star { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: 7px; background: var(--glass2); color: var(--mute); display: grid; place-items: center; opacity: 0; box-shadow: 0 0 0 .5px var(--line); cursor: default; }
+.cards a:hover .star { opacity: 1; } .cards .star:hover { color: #ff9f0a; }
+.cards .star svg { width: 14px; height: 14px; }
+.cards a span { padding-right: 26px; }
+#home #status { position: fixed; left: 0; right: 0; bottom: 14px; width: fit-content; margin: 0 auto; z-index: 3; }
+#home { scrollbar-width: thin; }
+#home #who { margin-top: 2px; }
+#eng { position: fixed; right: 14px; bottom: 14px; z-index: 3; display: flex; align-items: center; gap: 7px; border: 0; padding: 6px 12px; border-radius: 99px; background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--mute); font: inherit; font-size: 12px; box-shadow: 0 0 0 .5px var(--line); cursor: default; }
+#eng:hover { color: inherit; } #eng i { width: 26px; height: 15px; border-radius: 99px; background: color-mix(in srgb, var(--mute) 40%, transparent); position: relative; transition: background .2s; }
+#eng i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+#eng.on i { background: #30d158; } #eng.on i::after { transform: translateX(11px); }
+#xpop { position: fixed; right: 10px; top: 76px; z-index: 99999; background: var(--glass2); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.35), 0 0 0 .5px var(--line); color: var(--ink); --lx-ink: var(--ink); --lx-mute: var(--mute); --lx-hover: var(--hover); --lx-field: var(--field); }
+#xbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span class="mark">✦</span>
+  <button id="bk" title="Back (Alt+[)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button id="fw" title="Forward (Alt+])"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="addrbox"><input id="addr" placeholder="Search or type a web address" spellcheck="false" autocomplete="off"></div>
+  <button id="rl" title="Reload (Alt+R)"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+  <button id="nt" title="New tab (Alt+T)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="ovb" title="Show all tabs (Alt+Shift+\)"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="12" height="12" rx="2.5"/><path d="M8 4.5h9.5A2.5 2.5 0 0 1 20 7v9.5"/></svg></button>
+</div>
+<div id="tabs"><div id="tabrow"></div><button class="tbtn" id="tadd" title="New tab (Alt+T)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div id="load"></div>
+<div id="view">
+  <div id="veil" class="out"><div class="card"><div class="site" id="vsite"></div><div class="t" id="vt"></div><div class="s">Opening through Scramjet…</div></div></div>
+  <div id="home" hidden>
+    <svg class="waves" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150C220 90 420 200 720 150S1200 70 1440 130V320H0Z"/><path d="M0 210C260 160 480 260 760 210S1220 150 1440 200V320H0Z"/><path d="M0 265C300 230 560 300 820 265S1260 225 1440 255V320H0Z"/></svg>
+    <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero"><div id="clock"></div><div id="today"></div></div>
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Search the web or type an address" spellcheck="false" autocomplete="off"><kbd>Enter</kbd></label>
+    <section class="panel" id="favp"><h3>Favorites<button id="fedit">Edit</button></h3><div class="favs" id="tiles"></div>
+      <form id="fadd" hidden><input id="fn" placeholder="Name" maxlength="40"><input id="fu" placeholder="Address, like example.com"><button>Add</button><button type="button" id="fcancel">Cancel</button></form></section>
+    <section class="panel" id="recent" hidden><h3>Recently Visited<button id="clr">Clear</button></h3><div class="cards" id="rlist"></div></section>
+    <div id="status"><b></b><span>Starting…</span></div>
+    <div id="who" hidden>Guest browser · everything here is erased when the guest logs out</div>
+    <button id="eng" type="button" hidden></button>
+  </div>
+  <div id="ov" hidden><div class="ovh"><b id="ovn"></b><button id="ovadd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New Tab</button><button id="ovdone">Done</button></div><div class="ovg" id="ovg"></div></div>
+</div>
+<div id="ctx" hidden></div>
+<script src="ext.js"></script>
+<script>
+"use strict";
+(() => {
+const P = new URLSearchParams(location.search), EMBED = P.get("embed") === "1";
+/* ?app=1: one page shown as a Lumen app (a Yandex game in its own window): no bar, no tabs, nothing saved, and anything that
+   would open a new tab goes to Lumen's Browser instead */
+const APPMODE = P.get("app") === "1";
+if (APPMODE) document.documentElement.classList.add("appmode");
+/* ?wipe=1 (Lumen opens it hidden on the guest address when a guest logs in or out): forget every site's cookies, logins
+   and saved data here (Scramjet keeps them in this address's IndexedDB and localStorage), stop the helper, then tell Lumen */
+if (P.get("wipe") === "1") {
+  const lim = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+  (async () => {
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) {
+      if (r.active) await lim(new Promise(ok => { const ch = new MessageChannel(); ch.port1.onmessage = ok; r.active.postMessage({ lumenWipe: 1 }, [ch.port2]); }), 2000);
+      await lim(r.unregister(), 2000);
+    } } catch (e) {}
+    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+    /* empty every store (works even while the old helper still has the database open). Not deleteDatabase: that waits for
+       the old helper to let go, and the next Browser's Scramjet then hung on "Loading Scramjet…" behind it. */
+    const empty = name => new Promise(r => { const q = indexedDB.open(name); q.onerror = r; q.onsuccess = () => { const db = q.result, names = [...db.objectStoreNames]; if (!names.length) { db.close(); return r(); } const t = db.transaction(names, "readwrite"); names.forEach(n => t.objectStore(n).clear()); t.oncomplete = t.onerror = t.onabort = () => { db.close(); r(); }; }; });
+    try { await Promise.all((await indexedDB.databases()).map(db => lim(empty(db.name), 3000))); } catch (e) {}
+  })().finally(() => { try { parent.postMessage({ lumenWeb: "wiped" }, "*"); } catch (e) {} });
+  return;
+}
+if (EMBED) document.documentElement.classList.add("embed");
+if (P.get("dark") === "1") document.documentElement.classList.add("dark"); else if (P.get("dark") === "0") document.documentElement.classList.add("light");
+const $ = id => document.getElementById(id);
+const W = ["wss://curl-wisp.wasmer.app/", "wss://anura.pro/"];
+const MW = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/", SJ = MW + "scramjet@1.1.0/dist/", BM = MW + "bare-mux@2.1.9/dist/", LT = MW + "libcurl-transport@1.5.2/dist/index.mjs";
+const BUILD = "2026-11-16a";
+const SJP = new URL("sj/", location.href).pathname, SJALL = new URL("sj.all.js", location.href).href;
+/* the "Fast engine" switch (2026-11-23): Ramjet 2.0.67-ramjet.3, a faster fork of Scramjet (rj/, pinned copy; rj/SOURCE.txt), with
+   libcurl over the same Wisp relays (browser-side TLS: the relay can't read pages). Never its "assisted" mode, whose server reads
+   the traffic. Scramjet stays the standard engine, and Lumen Web falls back to it by itself if Ramjet doesn't start. */
+const EKEY = "lumenWeb:engine", RJ = new URL("../rj/", location.href).pathname, RJP = new URL("~/sj/", location.href).pathname;
+const LT2 = MW + "libcurl-transport@2.0.6/dist/index.mjs", PTX = MW + "proxy-transports@1.0.2/dist/index.js";
+let ENGINE = "scramjet"; try { if (localStorage.getItem(EKEY) === "ramjet") ENGINE = "ramjet"; } catch (e) {}
+/* a Lumen app window can ask for an engine (?engine=ramjet: TikTok and CapCut only work on Ramjet); only for that window, not saved */
+if (APPMODE && /^(ramjet|scramjet)$/.test(P.get("engine") || "")) ENGINE = P.get("engine");
+let rj = null, Curl2 = null, engineNote = "";
+/* shortcut tiles: [name, address, colour, Lumen-style white line icon (drawn here, not the sites' own logos)] */
+const TILES = [
+  ["Wikipedia", "https://en.wikipedia.org/", "#6e6e78", '<path d="M3 5.5c3-1.2 6-1 9 1 3-2 6-2.2 9-1v13c-3-1.2-6-1-9 1-3-2-6-2.2-9-1z"/><path d="M12 6.5v13"/>'],
+  ["YouTube", "https://www.youtube.com/", "#ff2d48", '<rect x="3" y="5.5" width="18" height="13" rx="4"/><path class="fill" d="M10.2 9.2v5.6l4.8-2.8z"/>'],
+  ["Reddit", "https://www.reddit.com/", "#ff6a1f", '<path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6.5a3 3 0 0 1-3 3h-6l-4.5 3.5v-3.5H7a3 3 0 0 1-3-3z"/><circle class="fill" cx="9" cy="10.3" r="1.2"/><circle class="fill" cx="15" cy="10.3" r="1.2"/>'],
+  ["GitHub", "https://github.com/", "#3a3f4b", '<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.4 5l-2.8 14"/>'],
+  ["Archive", "https://archive.org/", "#8a6a3c", '<path d="M3 9h18L12 4z"/><path d="M5.5 9v8M9.8 9v8M14.2 9v8M18.5 9v8M3 20h18"/>'],
+  ["Maps", "https://www.openstreetmap.org/", "#2fbf5b", '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>']];
+const PALETTE = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#30d158", "#64d2ff", "#ac8e68"];
+const colourOf = s => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[n % PALETTE.length]; };
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
+/* the site's own name for its letter and colour: en.wikipedia.org -> wikipedia (not "E" for "en."), bbc.co.uk -> bbc */
+const nameOf = host => { const p = host.split("."); return (p.length > 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p[p.length - 2]) ? p[p.length - 3] : p[Math.max(0, p.length - 2)]) || host; };
+/* only Lumen may drive this page and hear where it is (file:// Lumen sends origin "null") */
+const PARENTS = ["https://lumen.oleg-6e9.workers.dev", "null"];
+let parentOrigin = null;
+let sj = null, conn = null, bare = null, wi = 0, ready = null;
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("couldn’t load " + src.split("/").pop())); document.head.append(s); });
+const timeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + " took too long")), ms))]);
+function status(kind, text, retry) {
+  const s = $("status"); s.className = kind; s.querySelector("span").textContent = text;
+  s.querySelector("button") && s.querySelector("button").remove();
+  if (retry) { const b = document.createElement("button"); b.textContent = "Try again"; b.onclick = () => location.reload(); s.append(b); }
+}
+/* a Lumen app window can prefer the second relay (?relay=2): some sites turn the first relay's address away */
+const FIRST = APPMODE && P.get("relay") === "2" ? 1 : 0;
+function pickRelay() {
+  return new Promise((ok, no) => {
+    let left = W.length, done = false;
+    W.forEach((u, i) => {
+      let ws; const fail = () => { if (--left === 0 && !done) no(new Error("Both relay servers are blocked on this network")); };
+      try { ws = new WebSocket(u); } catch (e) { return fail(); }
+      const k = setTimeout(() => { try { ws.close(); } catch (e) {} fail(); }, 8000);
+      ws.onopen = () => { clearTimeout(k); try { ws.close(); } catch (e) {} if (done) return; if (i === FIRST) { done = true; wi = i; ok(); } else setTimeout(() => { if (!done) { done = true; wi = i; ok(); } }, 1500); };
+      ws.onerror = () => { clearTimeout(k); fail(); };
+    });
+  });
+}
+async function start() {
+  if (ENGINE === "ramjet") {
+    try { await timeout(startRamjet(), 60000, "Starting the fast engine"); return; }
+    catch (e) { console.warn("Ramjet didn't start, using Scramjet:", e); ENGINE = "scramjet"; rj = null; engineNote = " · fast engine didn’t start, using the standard one"; drawEngine(); }
+  }
+  await startScramjet();
+}
+/* Sites keep some of their own code in their storage, already rewritten by the engine that loaded it (Wikipedia's
+   MediaWikiModuleStore), and both engines share that storage ("<site>@<key>"). After a switch that code calls the other
+   engine's helpers ($scramjet$prop / $ramjet$prop) and breaks the page, so only those saved entries are forgotten; logins and
+   everything else stay. */
+function settleEngine() {
+  try {
+    const last = localStorage.getItem("lumenWeb:engineLast");
+    if (last && last !== ENGINE) {
+      const other = ENGINE === "ramjet" ? "$scramjet$" : "$ramjet$";
+      for (const k of Object.keys(localStorage)) if (k.includes("@") && !k.startsWith("lumenWeb:") && (localStorage.getItem(k) || "").includes(other)) localStorage.removeItem(k);
+    }
+    localStorage.setItem("lumenWeb:engineLast", ENGINE);
+  } catch (e) {}
+}
+/* a page's (and the helper's) Ramjet transport: libcurl to the chosen relay, loaded and ready */
+async function rjTransport() { const t = new Curl2({ wisp: W[wi] }); await timeout(t.init(), 25000, "Connecting"); return t; }
+async function startRamjet() {
+  if (!("serviceWorker" in navigator)) throw new Error("This browser can’t run Ramjet");
+  settleEngine();
+  status("", "Loading the fast engine…");
+  await loadScript(RJ + "ramjet/ramjet.js"); await loadScript(RJ + "controller/controller.api.js"); await loadScript(PTX);
+  const m = await import(LT2); Curl2 = m.LibcurlClient || m.default;
+  const reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+  /* Ramjet's helper answers this page only once it controls it */
+  if (!navigator.serviceWorker.controller) await Promise.race([new Promise(ok => navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true })), new Promise(ok => setTimeout(ok, 10000))]);
+  const swk = navigator.serviceWorker.controller || reg.active; if (!swk) throw new Error("the helper didn’t start");
+  status("", "Finding a relay server…");
+  await pickRelay();
+  status("", "Connecting…");
+  rj = new $ramjetController.Controller({ serviceworker: swk, transport: await rjTransport(),
+    config: { prefix: RJP, ramjetPath: RJ + "ramjet/ramjet.js", injectPath: RJ + "controller/controller.inject.js", wasmPath: RJ + "ramjet/ramjet.wasm" } });
+  await timeout(rj.wait(), 25000, "Starting the fast engine");
+  bare = { fetch: (u, o) => new ProxyTransports.BareCompatibleClient(rj.transport).fetch(u, o) };
+  for (let k = 0; ; k++) {
+    try { await timeout(bare.fetch("https://example.com/", { method: "HEAD" }), 10000, "Connecting"); break; }
+    catch (e) { if (k >= 6) throw e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
+  }
+  status("ok", "Ready · fast engine");
+  setTimeout(() => $("status").classList.add("gone"), 1400);
+}
+/* the other relay, for a page that came back as the engine's error page */
+function nextRelay() {
+  wi = (wi + 1) % W.length;
+  return ENGINE === "ramjet" ? rjTransport().then(t => rj.setTransport(t)) : conn.setTransport(LT, [{ websocket: W[wi] }]);
+}
+async function startScramjet() {
+  if (!("serviceWorker" in navigator) || typeof SharedWorker === "undefined") throw new Error("This browser can’t run Scramjet");
+  settleEngine();
+  status("", "Loading Scramjet…");
+  await loadScript(SJALL); await loadScript(BM + "index.js");
+  const { ScramjetController } = $scramjetLoadController();
+  sj = new ScramjetController({ prefix: SJP, files: { wasm: SJ + "scramjet.wasm.wasm", all: SJALL, sync: SJ + "scramjet.sync.js" } });
+  await sj.init();
+  await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+  status("", "Finding a relay server…");
+  await pickRelay();
+  status("", "Connecting…");
+  conn = new BareMux.BareMuxConnection(new URL("sw.js?helper=" + BUILD, location.href).href);
+  await timeout(conn.setTransport(LT, [{ websocket: W[wi] }]), 25000, "Connecting");
+  /* libcurl's engine finishes loading a moment after setTransport answers; a site opened before then failed its first
+     requests and could hang (Wikipedia never finished). So one small request has to get through first. */
+  const client = bare = new BareMux.BareClient();
+  for (let k = 0; ; k++) {
+    try { await timeout(client.fetch("https://example.com/", { method: "HEAD" }), 10000, "Connecting"); break; }
+    catch (e) { if (k >= 6) throw e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
+  }
+  status("ok", "Ready" + engineNote);
+  setTimeout(() => $("status").classList.add("gone"), engineNote ? 5000 : 1400);
+}
+/* the switch: saved per browser, and Lumen Web reloads with the same tabs open */
+function drawEngine() {
+  const b = $("eng"); if (!b || APPMODE) return;
+  b.hidden = false; b.className = ENGINE === "ramjet" ? "on" : "";
+  b.title = (ENGINE === "ramjet" ? "Using Ramjet, a faster fork of Scramjet (AGPL-3.0; source: rj/SOURCE.txt). Switch off if a site breaks." : "Turn on Ramjet, a faster engine (pages appear sooner, revisits load much faster). Some sites may break; switch back any time.");
+  b.innerHTML = "<i></i>"; b.append("Fast engine");
+  const v = $("veil") && $("veil").querySelector(".s"); if (v) v.textContent = ENGINE === "ramjet" ? "Opening through Ramjet…" : "Opening through Scramjet…";
+}
+$("eng").addEventListener("click", () => {
+  const want = $("eng").classList.contains("on") ? "scramjet" : "ramjet";
+  try { localStorage.setItem(EKEY, want); sessionStorage.setItem("lumenWeb:keep", "1"); } catch (e) {}
+  setTimeout(() => location.reload(), 350); /* after the tab list is saved (it's saved 300 ms after a change) */
+});
+drawEngine();
+ready = timeout(start(), 90000, "Starting").catch(e => { status("bad", "Couldn’t start: " + e.message, true); throw e; });
+let isReady = false; ready.then(() => { isReady = true; }, () => {});
+
+function toUrl(v) {
+  v = String(v || "").trim(); if (!v) return "";
+  if (/^https?:\/\//i.test(v)) return v;
+  if (/^[\w-]+(\.[\w-]+)+(:\d+)?([/?#].*)?$/.test(v) && !/\s/.test(v)) return "https://" + v;
+  if (/^localhost(:\d+)?(\/.*)?$/.test(v)) return "http://" + v;
+  return "https://www.google.com/search?q=" + encodeURIComponent(v);
+}
+function realUrl(u) {
+  if (ENGINE === "ramjet") {
+    const pre = location.origin + RJP;
+    for (let i = 0; i < 8 && typeof u === "string" && u.startsWith(pre); i++) { try { u = decodeURIComponent(u.slice(pre.length).split("/").slice(2).join("/")); } catch (e) { break; } }
+    return u;
+  }
+  const pre = location.origin + SJP;
+  for (let i = 0; i < 8 && typeof u === "string" && u.startsWith(pre); i++) { try { u = sj.decodeUrl(u); } catch (e) { break; } }
+  return u;
+}
+const shade = (hex, f) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, "0")).join("");
+const XIC = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const BACKIC = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+const YTIC = '<svg viewBox="0 0 24 24"><path d="M9 7.5v9l7.5-4.5z"/></svg>';
+const post = m => { if (parentOrigin) try { parent.postMessage(m, parentOrigin === "null" ? "*" : parentOrigin); } catch (e) {} };
+
+/* ---------- tabs ----------
+   Each tab has its own Scramjet frame (made when it first opens a site), its own Back/Forward list and its own YouTube view.
+   Tabs are kept in this address's localStorage (only the address each one is on) and come back next time; a tab that comes
+   back loads when it's first opened. The guest Browser's are erased with everything else. */
+const tabs = [], closed = [];
+let cur = null, nextId = 1;
+const urlOf = t => t.hist[t.idx] || "";
+const tabName = t => urlOf(t) ? (t.title || hostOf(urlOf(t)) || urlOf(t)) : "Start Page";
+function newTab(u, o = {}) {
+  if (APPMODE && tabs.length) { if (u) { if (EMBED && parentOrigin) post({ lumenWeb: "open", url: toUrl(u) }); else go(u); } return cur; }
+  const t = { id: nextId++, hist: [""], idx: 0, title: "", icon: "", loading: false, expect: false, acted: 0, frame: null, yt: null, lazy: false, el: document.createElement("div"), opener: o.opener || null };
+  t.el.className = "pane"; t.el.hidden = true; $("view").prepend(t.el);
+  if (o.restore) { t.hist = o.restore.hist.slice(); t.idx = Math.min(o.restore.idx, t.hist.length - 1); t.title = o.restore.t || ""; t.icon = o.restore.ic || ""; t.lazy = !!urlOf(t); }
+  else if (u) t.hist = [toUrl(u)];
+  const at = o.at != null ? o.at : cur ? tabs.indexOf(cur) + 1 : tabs.length;
+  tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, t);
+  if (o.bg) { if (urlOf(t) && !t.lazy) show(t); drawTabs(); save(); }
+  else { t.lazy = !!urlOf(t); select(t); } /* select() opens a tab's page the first time it's shown */
+  return t;
+}
+function select(t) {
+  if (!t) return;
+  cur = t; tabs.forEach(x => x.el.hidden = x !== t);
+  hideCtx(); closeOv(); unveil();
+  if (t.lazy) { t.lazy = false; show(t); }
+  else { $("home").hidden = !!urlOf(t); if (!urlOf(t)) drawRecent(); }
+  drawTabs(); tell(); save();
+  if (!urlOf(t)) askFocus(); /* after tell(), so Lumen’s bar already shows the new tab when it takes the focus */
+  if (t.tabEl) t.tabEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function closeTab(t) {
+  const i = tabs.indexOf(t); if (i < 0) return;
+  if (urlOf(t)) { closed.push({ hist: t.hist.slice(), idx: t.idx, t: t.title, ic: t.icon, at: i }); if (closed.length > 25) closed.shift(); }
+  tabs.splice(i, 1); t.el.remove(); if (t.tabEl) t.tabEl.remove(); clearInterval(t.watchT);
+  if (!tabs.length) { if (EMBED && parentOrigin) post({ lumenWeb: "close" }); newTab(""); return; } /* closing the last tab closes the window */
+  if (t === cur) select(t.opener && tabs.includes(t.opener) ? t.opener : tabs[Math.min(i, tabs.length - 1)]); else { drawTabs(); tell(); save(); }
+}
+function reopenTab() { const c = closed.pop(); if (c) newTab(null, { restore: c, at: c.at }); }
+function cycle(d) { if (tabs.length > 1) select(tabs[(tabs.indexOf(cur) + d + tabs.length) % tabs.length]); }
+function askFocus() { if (EMBED) post({ lumenWeb: "focus" }); else setTimeout(() => $("addr").focus(), 0); }
+let saveT = 0;
+const TKEY = "lumenWeb:tabs";
+function save() {
+  if (APPMODE) return; /* an app window never replaces the Browser's saved tabs */
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem(TKEY, JSON.stringify({ a: tabs.indexOf(cur), tabs: tabs.map(t => ({ u: urlOf(t), t: t.title, ic: t.icon })) })); } catch (e) {} }, 300);
+}
+function changed(t) { drawTabs(); if (t === cur) tell(); save(); }
+
+/* the tab row */
+function setIcon(box, t) {
+  const u = urlOf(t), host = hostOf(u), key = (u ? t.icon || "" : "home") + "|" + host;
+  if (box.k === key) return; box.k = key; box.replaceChildren(); box.style.background = "";
+  const letter = () => { box.replaceChildren(); const nm = nameOf(host); box.textContent = (nm[0] || "?").toUpperCase(); box.style.background = `linear-gradient(160deg,${colourOf(nm)},${shade(colourOf(nm), 0.62)})`; };
+  if (!u) { box.textContent = "✦"; box.style.background = "linear-gradient(135deg,#ff9f6b,#b24a7a)"; return; }
+  if (t.icon === "yt") { box.innerHTML = YTIC; box.style.background = "#ff0033"; return; }
+  if (!t.icon) return letter();
+  const im = new Image(); im.alt = ""; im.onerror = letter; im.src = t.icon; box.append(im);
+}
+function makeTabEl(t) {
+  const e = document.createElement("div"); e.className = "tab";
+  e.innerHTML = '<button class="x" title="Close tab (Alt+W)">' + XIC + '</button><i class="ic"></i><span></span>';
+  e.querySelector(".x").onclick = ev => { ev.stopPropagation(); closeTab(t); };
+  e.addEventListener("pointerdown", ev => {
+    if (ev.button === 1) { ev.preventDefault(); closeTab(t); return; }
+    if (ev.button !== 0 || ev.target.closest(".x")) return;
+    select(t); dragTab(t, ev);
+  });
+  e.addEventListener("auxclick", ev => ev.preventDefault());
+  e.addEventListener("contextmenu", ev => { ev.preventDefault(); tabMenu(t, ev.clientX, ev.clientY); });
+  return e;
+}
+function drawTabs() {
+  const row = $("tabrow");
+  tabs.forEach((t, i) => {
+    const e = t.tabEl || (t.tabEl = makeTabEl(t));
+    if (row.children[i] !== e) row.insertBefore(e, row.children[i] || null);
+    e.classList.toggle("on", t === cur); e.classList.toggle("ld", !!t.loading);
+    const name = tabName(t);
+    if (e.lastName !== name) { e.querySelector("span").textContent = name; e.lastName = name; }
+    e.title = name + (urlOf(t) ? "\n" + urlOf(t) : "");
+    setIcon(e.querySelector(".ic"), t);
+  });
+  drawOv();
+}
+/* drag a tab sideways to move it */
+function dragTab(t, ev) {
+  const e = t.tabEl; let x0 = ev.clientX, moved = false;
+  try { e.setPointerCapture(ev.pointerId); } catch (er) {}
+  const mv = m => {
+    let dx = m.clientX - x0;
+    if (!moved && Math.abs(dx) < 5) return;
+    moved = true; e.classList.add("drag"); e.style.transform = `translateX(${dx}px)`;
+    const i = tabs.indexOf(t), nb = dx > 0 ? tabs[i + 1] : tabs[i - 1];
+    if (!nb) return;
+    const r = e.getBoundingClientRect(), nr = nb.tabEl.getBoundingClientRect(), mid = r.left + r.width / 2, nmid = nr.left + nr.width / 2;
+    if (dx > 0 ? mid > nmid : mid < nmid) {
+      const before = r.left - dx;
+      tabs.splice(i, 1); tabs.splice(tabs.indexOf(nb) + (dx > 0 ? 1 : 0), 0, t); e.style.transform = ""; drawTabs();
+      x0 += e.getBoundingClientRect().left - before; dx = m.clientX - x0; e.style.transform = `translateX(${dx}px)`;
+    }
+  };
+  const up = () => { e.removeEventListener("pointermove", mv); e.removeEventListener("pointerup", up); e.removeEventListener("pointercancel", up); e.classList.remove("drag"); e.style.transform = ""; if (moved) save(); };
+  e.addEventListener("pointermove", mv); e.addEventListener("pointerup", up); e.addEventListener("pointercancel", up);
+}
+/* right-click a tab */
+function hideCtx() { $("ctx").hidden = true; }
+function tabMenu(t, x, y) {
+  const m = $("ctx"); m.replaceChildren();
+  const add = (label, fn, off) => { const b = document.createElement("button"); b.textContent = label; b.disabled = !!off; b.onclick = () => { hideCtx(); fn(); }; m.append(b); };
+  const sep = () => m.append(document.createElement("hr"));
+  const i = tabs.indexOf(t);
+  add("New Tab", () => newTab("", { at: i + 1 }));
+  add("Duplicate Tab", () => newTab(null, { restore: { hist: t.hist, idx: t.idx, t: t.title, ic: t.icon }, at: tabs.indexOf(t) + 1 }), !urlOf(t));
+  add("Reload Tab", () => reload(t), !urlOf(t));
+  add("Copy Link", () => navigator.clipboard && navigator.clipboard.writeText(urlOf(t)).catch(() => {}), !urlOf(t));
+  sep();
+  add("Close Tab", () => closeTab(t));
+  add("Close Other Tabs", () => { select(t); tabs.filter(x => x !== t).forEach(closeTab); }, tabs.length < 2);
+  add("Close Tabs to the Right", () => tabs.slice(tabs.indexOf(t) + 1).forEach(closeTab), i >= tabs.length - 1);
+  sep();
+  add("Reopen Closed Tab", reopenTab, !closed.length);
+  m.hidden = false;
+  m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 4)) + "px"; m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4)) + "px";
+}
+addEventListener("pointerdown", e => { if (!$("ctx").hidden && !e.target.closest("#ctx")) hideCtx(); }, true);
+addEventListener("blur", hideCtx);
+/* every tab at once, each card showing the tab's real page: the tab's own pane is shrunk onto its card (moving the frame
+   into the card would reload the page) */
+const live = t => !!urlOf(t) && !t.lazy && (!!(t.yt && !t.yt.hidden) || !!(t.frame && !t.frame.frame.hidden));
+function drawOv() {
+  if ($("ov").hidden) return;
+  $("ovn").textContent = tabs.length + (tabs.length === 1 ? " Tab" : " Tabs");
+  $("ovg").replaceChildren(...tabs.map(t => {
+    const c = document.createElement("div"), u = urlOf(t), host = hostOf(u), col = colourOf(nameOf(host));
+    c.className = "tcard" + (t === cur ? " on" : "");
+    c.innerHTML = '<button class="x" title="Close tab">' + XIC + '</button><div class="pv"><i class="ic"></i></div><div class="ft"><i class="ic"></i><span></span></div>';
+    const pv = c.querySelector(".pv"); pv.dataset.id = t.id; pv.classList.toggle("live", live(t));
+    pv.style.background = !u ? "var(--wash)" : t.icon === "yt" ? "#0f0d12" : `linear-gradient(160deg, color-mix(in srgb, ${col} 34%, transparent), color-mix(in srgb, ${col} 8%, transparent))`;
+    c.querySelectorAll(".ic").forEach(b => setIcon(b, t));
+    c.querySelector("span").textContent = tabName(t); c.title = u;
+    c.onclick = () => select(t);
+    c.querySelector(".x").onclick = e => { e.stopPropagation(); closeTab(t); };
+    return c;
+  }));
+  layoutOv();
+}
+function layoutOv() {
+  if ($("ov").hidden) return;
+  const vr = $("view").getBoundingClientRect();
+  tabs.forEach(t => {
+    const pv = $("ovg").querySelector('.pv[data-id="' + t.id + '"]');
+    if (!pv || !pv.classList.contains("live")) { t.el.hidden = true; t.el.style.transform = t.el.style.clipPath = ""; return; }
+    const r = pv.getBoundingClientRect(), k = r.width / vr.width, seen = r.height / k;
+    t.el.hidden = false;
+    t.el.style.transform = "translate(" + (r.left - vr.left) + "px," + (r.top - vr.top) + "px) scale(" + k + ")";
+    t.el.style.clipPath = "inset(0 0 " + Math.max(0, vr.height - seen) + "px 0 round " + 12 / k + "px " + 12 / k + "px 0 0)";
+  });
+}
+function openOv() { hideCtx(); unveil(); { const r = $("view").getBoundingClientRect(); $("ovg").style.setProperty("--ar", Math.max(1.2, Math.min(2.2, r.width / Math.max(1, r.height)))); } $("ov").hidden = false; $("view").classList.add("ovmode"); drawOv(); }
+function closeOv() {
+  if ($("ov").hidden) return;
+  $("ov").hidden = true; $("view").classList.remove("ovmode");
+  tabs.forEach(x => { x.el.style.transform = x.el.style.clipPath = ""; x.el.hidden = x !== cur; });
+}
+function toggleOv() { if ($("ov").hidden) openOv(); else closeOv(); }
+$("ov").addEventListener("scroll", layoutOv, { passive: true }); $("ov").addEventListener("animationend", layoutOv); addEventListener("resize", layoutOv);
+
+/* ---------- a tab's page ---------- */
+function makeFrame(t) {
+  let f;
+  if (ENGINE === "ramjet") { const el = document.createElement("iframe"), rf = rj.createFrame(el); f = { frame: el, rf, go: u => rf.go(u) }; } /* Ramjet's frames have no urlchange; info() reads the address every second */
+  else { f = sj.createFrame(); f.addEventListener("urlchange", ev => moved(t, realUrl(ev.url))); }
+  f.frame.setAttribute("allow", "fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture");
+  f.frame.addEventListener("load", () => {
+    try { if (f.frame.contentWindow.location.href === "about:blank") return; } catch (e) {}
+    /* the engine's own error page: try the other relay once */
+    let bad = false; try { const d = f.frame.contentDocument; bad = ENGINE === "ramjet" ? /^Internal Service Worker Error/.test(((d.body && d.body.textContent) || "").trim()) : d.title === "Scramjet" && !!d.querySelector('a[href*="MercuryWorkshop/scramjet"]'); } catch (e) {}
+    if (bad && !f.retried && urlOf(t)) { f.retried = true; nextRelay().then(() => { t.expect = true; f.go(urlOf(t)); }, () => {}); return; }
+    if (!bad) f.retried = false;
+    t.loading = false; info(t); changed(t); if (t === cur) unveil();
+    if (!bad && urlOf(t)) remember(urlOf(t), t.title, t.icon);
+  });
+  t.el.append(f.frame);
+  return f;
+}
+/* Extensions (ext.js): a puzzle button in the tab row opens the list; ad blocker, dark mode, video tools, reader view, page zoom, your own.
+   Not in app windows (games and web apps stay exactly as they are). */
+const xdoc = t => { try { const w = t.frame.frame.contentWindow; return { doc: w.document, url: realUrl(w.location.href) }; } catch (e) { return null; } };
+const EXT = !APPMODE && window.LumenExt ? LumenExt.init({ key: "lumenWeb:ext", targets: () => tabs.filter(t => t.frame).map(xdoc).filter(Boolean), current: () => (cur && cur.frame ? xdoc(cur) : null), close: () => { xpop.hidden = true; } }) : null;
+const xpop = document.createElement("div");
+if (EXT) {
+  xpop.id = "xpop"; xpop.hidden = true;
+  const xb = document.createElement("button"); xb.className = "tbtn"; xb.id = "xbtn"; xb.title = "Extensions";
+  xb.innerHTML = '<svg viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4H4a2 2 0 1 1 0-4h2V6h4z"/></svg>';
+  xb.addEventListener("click", e => { e.stopPropagation(); if (xpop.hidden) { xpop.innerHTML = ""; xpop.append(EXT.panel()); xpop.hidden = false; } else xpop.hidden = true; });
+  document.getElementById("tabs").append(xb); document.body.append(xpop);
+  addEventListener("pointerdown", e => { if (!xpop.hidden && !xpop.contains(e.target) && e.target !== xb) xpop.hidden = true; }, true);
+  addEventListener("blur", () => { setTimeout(() => { if (document.activeElement && document.activeElement.tagName === "IFRAME") xpop.hidden = true; }, 0); });
+}
+setInterval(() => tabs.forEach(t => { if (t.frame && !t.frame.frame.hidden) info(t); }), 1000);
+setInterval(() => tabs.forEach(t => { if (t.frame) try { hook(t, t.frame.frame.contentWindow); } catch (e) {} }), 200);
+function info(t) {
+  let w, d; try { w = t.frame.frame.contentWindow; d = w.document; } catch (e) { return; }
+  if (!d || w.location.href === "about:blank") return;
+  fixSite(d, t); gameMode(d, t); portalMode(d, t);
+  if (!d.lumenWebHooked) { d.lumenWebHooked = true; const act = () => t.acted = Date.now(); d.addEventListener("pointerdown", act, true); d.addEventListener("click", act, true); d.addEventListener("keydown", act, true); d.addEventListener("submit", act, true); }
+  const u = realUrl(w.location.href); let ch = false;
+  if (/^https?:/i.test(u) && u !== urlOf(t)) { if (ytOf(u)) return moved(t, u); t.hist[t.idx] = u; ch = true; }
+  let ti = (d.title || "").trim(); if (/^(null|undefined)$/i.test(ti)) ti = "";
+  if (ti !== t.title) { t.title = ti; ch = true; }
+  const ic = favOf(t, d); if (ic !== t.icon) { t.icon = ic; ch = true; }
+  if (ch) changed(t);
+}
+/* the site's icon, loaded through Scramjet like the rest of the page */
+function favOf(t, d) {
+  const l = d.querySelector('link[rel~="icon" i]') || d.querySelector('link[rel*="icon" i]');
+  let u = ""; try { u = new URL(l ? realUrl(l.href) : "/favicon.ico", urlOf(t)).href; } catch (e) { return ""; }
+  if (/^data:image\//.test(u)) return u.length < 60000 ? u : "";
+  if (!/^https?:/.test(u)) return "";
+  if (ENGINE === "ramjet") return t.frame && t.frame.rf ? t.frame.rf.prefix + encodeURIComponent(u) : "";
+  try { return sj.encodeUrl(u); } catch (e) { return ""; }
+}
+/* Yandex Games: a game page as its own app fills the window with just the game (its #game-frame) and presses Play by
+   itself. On any Yandex game page the tab also tells Lumen the game's name and icon, so the Browser can add it as an app. */
+const ygSlug = u => { try { const x = new URL(u); return /(^|\.)yandex\.[a-z.]+$/.test(x.hostname) && (x.pathname.match(/^\/games\/app\/([\w-]+)/) || [])[1] || ""; } catch (e) { return ""; } };
+function gameMode(d, t) {
+  const slug = ygSlug(urlOf(t));
+  if (!slug) { if (t.game) { t.game = null; changed(t); } return; }
+  if (!d.lumenYg) { const m = /"iconUrl":"(https:\/\/avatars\.mds\.yandex\.net\/[\w\/.-]+)"/.exec(d.documentElement.innerHTML); d.lumenYg = m ? m[1] : ""; }
+  const name = (d.title || "").replace(/\s+[-—–]\s+(play online|играть онлайн).*$/i, "").trim();
+  if (name && (!t.game || t.game.slug !== slug || t.game.name !== name || t.game.icon !== d.lumenYg)) { t.game = { slug, name, icon: d.lumenYg }; changed(t); }
+  if (!APPMODE) return;
+  if (!d.lumenGameCss && d.head) {
+    const st = d.createElement("style");
+    st.textContent = "#game-frame{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483000!important;border:0!important;background:#000!important;transform:none!important}html,body{overflow:hidden!important;background:#000!important}.play-game-header{display:none!important}main.stack,.game-root{z-index:2147483000!important;position:fixed!important;inset:0!important}";
+    d.head.append(st); d.lumenGameCss = true;
+  }
+  if (!d.lumenPlayed) { const b = [...d.querySelectorAll("button")].find(b => /^(play now|play|играть|играть сейчас)$/i.test(b.textContent.trim())); if (b) { d.lumenPlayed = true; b.click(); } }
+}
+/* Game portals (GameSnacks, Famobi, CrazyGames, Kiz10) as an app: Lumen presses the cookie and Play buttons itself, then makes the game's own
+   frame fill the whole window, so only the game is seen (no site bar, ads or lists around it). Their pages stay on their own sites. */
+const PORTAL = /(^|\.)(gamesnacks\.com|famobi\.com|crazygames\.com|kiz10\.com)$/;
+const PORTAL_CSS = "iframe[data-lumen-game]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483000!important;border:0!important;background:#000!important;margin:0!important}[data-lumen-anc]{transform:none!important;filter:none!important;perspective:none!important;contain:none!important;will-change:auto!important;overflow:visible!important;clip-path:none!important;backdrop-filter:none!important}html,body{overflow:hidden!important;background:#000!important}";
+/* a press that looks like a real one (pointer down/up, then click, at the button's middle): some Play buttons ignore a bare click() */
+function press(d, el) {
+  try {
+    const v = d.defaultView, r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: v, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, isPrimary: true };
+    for (const [C, type] of [["PointerEvent", "pointerdown"], ["MouseEvent", "mousedown"], ["PointerEvent", "pointerup"], ["MouseEvent", "mouseup"], ["MouseEvent", "click"]]) el.dispatchEvent(new v[C](type, o));
+  } catch (e) { try { el.click(); } catch (er) {} }
+}
+function portalMode(d, t) {
+  if (!APPMODE || !PORTAL.test(hostOf(urlOf(t))) || !d.body) return;
+  let path = ""; try { path = new URL(urlOf(t)).pathname; } catch (e) {} if (!/^\/games?\//i.test(path) && !/(famobi|kiz10)\./i.test(hostOf(urlOf(t)))) return; /* only on a game page, never on a site's home page */
+  if (!d.lumenPortalCss && d.head) { const st = d.createElement("style"); st.textContent = PORTAL_CSS; d.head.append(st); d.lumenPortalCss = true; }
+  const now = Date.now();
+  if (!d.lumenPortalAt || now - d.lumenPortalAt > 1500) {
+    d.lumenPortalAt = now;
+    /* cookie notices first (they sit over the game and hold it back), then the game's frame */
+    const shown = e => e && e.getBoundingClientRect().width > 0;
+    const ok = d.querySelector("#onetrust-accept-btn-handler") || [...d.querySelectorAll("button, a")].find(x => /^(got it|accept all( cookies)?|i agree|accept)$/i.test((x.textContent || "").trim()));
+    if (shown(ok)) try { ok.click(); } catch (e) {}
+    /* the game's frame: the page's #game-iframe, else the biggest frame that isn't an ad */
+    let best = d.querySelector("iframe#game-iframe"), area = 0;
+    if (!best) for (const f of d.querySelectorAll("iframe")) { const b = f.getBoundingClientRect(), a = b.width * b.height; if (b.width >= 250 && b.height >= 180 && a > area && !/doubleclick|googlesyndication|adservice|\/ads?[\/.]/i.test(f.src || "")) { best = f; area = a; } }
+    if (best && best.getBoundingClientRect().width >= 150) {
+      if (!best.hasAttribute("data-lumen-game")) { best.setAttribute("data-lumen-game", ""); for (let p = best.parentElement; p; p = p.parentElement) p.setAttribute("data-lumen-anc", ""); }
+      return;
+    }
+    /* no game yet: press Play */
+    const play = d.querySelector("#play-game, .fg-click2play .btn-play") || [...d.querySelectorAll("button, a")].find(x => /^play( game| now)?$/i.test((x.textContent || "").trim()));
+    if (shown(play)) press(d, play);
+  }
+}
+/* Search engines other than Bing turn the relay away (DuckDuckGo, Brave and Google ask for a captcha; Startpage and
+   Mojeek refuse). Bing answers, but hides its results until a script of its own runs, which it never does through
+   Scramjet, so Lumen Web shows them itself. */
+function fixSite(d, t) {
+  if (d.lumenWebFixed || !d.head) return;
+  if (!/(^|\.)bing\.com$/.test(hostOf(urlOf(t)))) return;
+  const st = d.createElement("style"); st.textContent = "#b_content{visibility:visible!important}"; d.head.append(st); d.lumenWebFixed = true;
+}
+/* Links stay in Lumen Web: a link or form meant for a new tab and window.open() open a new tab here; Ctrl or middle click
+   opens one in the background. YouTube video links go to the YouTube view rather than YouTube's own page through the relay. */
+const NEWTAB = t => !!t && !/^_(self|parent|top)$/i.test(t);
+function hook(t, w) {
+  const d = w && w.document;
+  if (!d || d.lumenWebLinks || w.location.href === "about:blank") return;
+  d.lumenWebLinks = true;
+  const abs = v => { try { return new URL(realUrl(String(v)), realUrl(w.location.href)).href; } catch (e) { return ""; } };
+  const web = u => /^https?:/i.test(u);
+  const click = e => {
+    const a = e.target && e.target.closest && e.target.closest("a[href], area[href]"); if (!a || a.hasAttribute("download")) return;
+    const u = abs(a.href); if (!web(u)) return;
+    const bg = e.button === 1 || e.ctrlKey || e.metaKey;
+    if (bg || NEWTAB(a.getAttribute("target"))) { e.preventDefault(); e.stopImmediatePropagation(); newTab(u, { bg: bg && !e.shiftKey }); }
+    else if (ytOf(u)) { e.preventDefault(); e.stopImmediatePropagation(); t.acted = Date.now(); go(u, t); }
+  };
+  d.addEventListener("click", click, true);
+  d.addEventListener("auxclick", e => { if (e.button === 1) click(e); }, true);
+  d.addEventListener("submit", e => { const f = e.target; if (f && f.getAttribute && NEWTAB(f.getAttribute("target"))) f.setAttribute("target", "_self"); }, true);
+  d.addEventListener("keydown", keys, true); d.addEventListener("keyup", keyUp, true);
+  /* window.open: a new tab; a page that writes into the window it opened gets a stand-in whose address opens that tab */
+  const open = v => { const u = abs(v); if (web(u)) newTab(u); };
+  const stub = () => { const loc = { assign: open, replace: open, get href() { return "about:blank"; }, set href(v) { open(v); } };
+    return { closed: false, opener: null, close() {}, focus() {}, blur() {}, postMessage() {}, document: { open() {}, write() {}, writeln() {}, close() {} }, get location() { return loc; }, set location(v) { open(v); } }; };
+  /* window.open(address), e.g. "Sign in with…": a new tab that the page gets back as a real window (it can watch it, write to it
+     and see it close), and whose page sees this one as window.opener and can close itself */
+  try { w.open = function (v) {
+    if (APPMODE) { const u = v && String(v) !== "about:blank" ? abs(v) : ""; if (web(u)) newTab(u); return stub(); }
+    const u = v && String(v) !== "about:blank" ? abs(v) : "";
+    if (!web(u)) return stub();
+    const p = newTab(u, { opener: t });
+    if (isReady && !p.frame) p.frame = makeFrame(p);
+    return p.frame ? p.frame.frame.contentWindow : stub();
+  }; } catch (e) {}
+  if (t.opener) {
+    try { w.close = () => closeTab(t); } catch (e) {}
+    try { if (tabs.includes(t.opener) && t.opener.frame) w.opener = t.opener.frame.frame.contentWindow; } catch (e) {}
+  }
+}
+/* YouTube: a video address (watch, Shorts, youtu.be, embed, live) -> { id, short, start, list }; null for any other page */
+function ytOf(u) {
+  let x; try { x = new URL(u); } catch (e) { return null; }
+  const host = x.hostname.replace(/^(www|m|music)\./, "");
+  let id = null, short = false;
+  if (host === "youtu.be") id = x.pathname.slice(1).split("/")[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (x.pathname === "/watch") id = x.searchParams.get("v");
+    else { const m = x.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/); if (m) { id = m[2]; short = m[1] === "shorts"; } }
+  }
+  if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  const tm = String(x.searchParams.get("t") || x.searchParams.get("start") || "").match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+  const start = tm ? (+tm[1] || 0) * 3600 + (+tm[2] || 0) * 60 + (+tm[3] || 0) : 0;
+  return { id, short, start, list: x.searchParams.get("list") || "" };
+}
+/* YouTube asks the relay's server to sign in ("confirm you're not a bot") before it plays, so videos play in YouTube's
+   own player loaded straight from youtube.com/embed (this page has a real web address, so the embed is allowed) */
+function showYt(t, y, u, force) {
+  /* the page underneath stays as it is (Back shows it again without loading it), unless YouTube itself went to the video */
+  if (t.frame) { t.frame.frame.hidden = true; try { const w = t.frame.frame.contentWindow; if (ytOf(realUrl(w.location.href))) t.frame.frame.src = "about:blank"; else w.document.querySelectorAll("video, audio").forEach(v => v.pause()); } catch (e) {} }
+  if (!t.yt) {
+    t.yt = document.createElement("div"); t.yt.className = "yt";
+    t.yt.innerHTML = '<div class="pl"><iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="info"><div><h2></h2><div class="by"></div></div><button title="Back to the list you came from">' + BACKIC + 'Back</button></div>';
+    t.yt.querySelector("button").onclick = () => back(t);
+    t.el.append(t.yt);
+  }
+  const box = t.yt, f = box.querySelector("iframe");
+  box.hidden = false; box.classList.toggle("short", y.short);
+  const src = "https://www.youtube.com/embed/" + y.id + "?autoplay=1&rel=0&playsinline=1" + (y.start ? "&start=" + y.start : "") + (y.list ? "&list=" + encodeURIComponent(y.list) : "");
+  if (force || f.src !== src) f.src = src;
+  box.querySelector("h2").textContent = ""; box.querySelector(".by").textContent = "";
+  box.querySelector("button").hidden = t.idx <= 0;
+  t.title = "YouTube"; t.icon = "yt"; t.loading = false; if (t === cur) unveil(); changed(t);
+  (async () => {
+    await ready; const r = await bare.fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + y.id));
+    const m = await r.json(); if (urlOf(t) !== u || !m || !m.title) return;
+    box.querySelector("h2").textContent = m.title; box.querySelector(".by").textContent = m.author_name || ""; t.title = m.title; changed(t); remember(u, m.title, "yt");
+  })().catch(() => { if (urlOf(t) === u) remember(u, "YouTube", "yt"); });
+}
+function hideYt(t) { if (!t.yt || t.yt.hidden) return; t.yt.hidden = true; t.yt.querySelector("iframe").src = "about:blank"; }
+/* A new address only becomes a new Back step when the person clicked or typed in the site in the last 10 s. Redirects
+   (a server's, or a script's after the page loaded, like Bing adding &rdr=1) replace the step instead, so Back never lands
+   on a page that bounces straight forward again. */
+function moved(t, u) {
+  if (!/^https?:/i.test(u)) return;
+  if (t.expect || Date.now() - t.acted > 10000) { t.expect = false; t.hist[t.idx] = u; }
+  else if (u !== urlOf(t)) { t.acted = 0; t.hist = t.hist.slice(0, t.idx + 1); t.hist.push(u); t.idx = t.hist.length - 1; t.loading = true; watch(t); }
+  if (ytOf(u)) return show(t); /* YouTube's own page went to a video: play it in the YouTube view instead */
+  changed(t);
+}
+async function show(t) {
+  const u = urlOf(t), y = u && ytOf(u), act = t === cur;
+  if (act) $("home").hidden = !!u;
+  if (y) return showYt(t, y, u);
+  hideYt(t);
+  if (!u) { if (t.frame) t.frame.frame.hidden = true; t.title = ""; t.icon = ""; t.loading = false; if (act) { unveil(); drawRecent(); } changed(t); if (act) askFocus(); return; }
+  t.loading = true; t.title = ""; changed(t); if (act) veil(u, t);
+  try { await ready; } catch (e) { if (t === cur) { $("home").hidden = false; unveil(); } t.loading = false; changed(t); return; }
+  if (/(^|\.)spotify\.com$/.test(hostOf(u))) await spotifySession();
+  if (urlOf(t) !== u) return;
+  if (!t.frame) t.frame = makeFrame(t);
+  /* back from a video or the start page to the page still sitting under it: just show it again */
+  let there = ""; try { there = realUrl(t.frame.frame.contentWindow.location.href); } catch (e) {}
+  if (t.frame.frame.hidden && there === u) { t.frame.frame.hidden = false; t.loading = false; if (t === cur) unveil(); info(t); changed(t); return; }
+  t.frame.frame.hidden = false; t.expect = true; t.frame.go(u); watch(t);
+}
+/* Spotify: the owner's own sign-in (spotify-grab.js saved it, worker.js hands it to Lumen's pages only) goes into this browser's cookie store before
+   the first Spotify page loads, so Spotify opens already signed in, for guests too. Once per page load. */
+let spotP = null;
+function spotifySession() {
+  return spotP = spotP || (async () => {
+    try {
+      const r = await Promise.race([fetch("https://lumen.oleg-6e9.workers.dev/api/spotify-session", { cache: "no-store" }), new Promise((_, no) => setTimeout(no, 6000))]); if (!r.ok) return;
+      const j = await r.json(); if (!j.cookie) return;
+      await ready.catch(() => {});
+      if (ENGINE === "ramjet" && rj) { rj.cookieJar.setCookies("sp_dc=" + j.cookie + "; Domain=.spotify.com; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=31536000", new URL("https://open.spotify.com/")); await rj.persistCookies().catch(() => {}); return; }
+      const reg = await navigator.serviceWorker.ready;
+      await new Promise(ok => { const ch = new MessageChannel(); ch.port1.onmessage = ok; setTimeout(ok, 2000); reg.active.postMessage({ lumenCookie: { url: "https://open.spotify.com/", cookies: ["sp_dc=" + j.cookie + "; Domain=.spotify.com; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=31536000"] } }, [ch.port2]); });
+    } catch (e) {}
+  })();
+}
+/* Sometimes a page's first files never arrive (Wikipedia right after start: the page's text came, its styles and scripts hung,
+   and it stayed blank). Pebble hits it too and a reload always fixes it, so a page that makes no progress for 8 s is
+   reloaded, at most twice. */
+function watch(t) {
+  clearInterval(t.watchT); let last = -1, still = 0, tries = 0;
+  t.watchT = setInterval(() => {
+    if (!t.loading || !urlOf(t) || !tabs.includes(t)) return clearInterval(t.watchT);
+    let n = -1, rs = "";
+    try { const w = t.frame.frame.contentWindow; rs = w.document.readyState; n = w.performance.getEntriesByType("resource").length; } catch (e) {}
+    if (rs === "complete") return clearInterval(t.watchT);
+    if (n !== last) { last = n; still = 0; return; }
+    if (++still >= 8) { if (tries++ >= 2) return clearInterval(t.watchT); still = 0; last = -1; t.expect = true; t.frame.go(urlOf(t)); }
+  }, 1000);
+}
+/* the loading card: shown when a site is opened from the bar, a tile, Back or Forward, and lifted as soon as the site has
+   something on screen (or after 25 s, so it can never get stuck over a page) */
+let veilT = 0;
+function veil(u, t) {
+  const host = hostOf(u), q = /bing\.com$/.test(host) && new URL(u).searchParams.get("q");
+  const nm = nameOf(host), col = colourOf(nm);
+  $("vsite").textContent = (nm[0] || "?").toUpperCase(); $("vsite").style.background = `linear-gradient(160deg,${col},${shade(col, 0.62)})`;
+  $("vt").textContent = q ? "Searching for “" + q + "”" : host.replace(/^(en|m)\./, "");
+  $("veil").classList.remove("out");
+  clearInterval(veilT); const t0 = Date.now();
+  let old = null; try { old = t.frame && t.frame.frame.contentDocument; } catch (e) {} /* the page on screen now doesn't count */
+  veilT = setInterval(() => {
+    let painted = false;
+    try { const d = t.frame.frame.contentDocument; painted = d !== old && t.frame.frame.contentWindow.location.href !== "about:blank" && d.readyState !== "loading" && !!d.body && d.body.children.length > 0; } catch (e) {}
+    if (painted || t !== cur || Date.now() - t0 > 25000) unveil();
+  }, 250);
+}
+function unveil() { clearInterval(veilT); $("veil").classList.add("out"); }
+/* recently visited sites, one per site, newest first (kept on this address only; the guest one is wiped with the rest) */
+const RKEY = "lumenWeb:recent";
+const recent = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || []; } catch (e) { return []; } };
+function remember(u, ti, ic) {
+  const host = hostOf(u); if (!host || /(^|\.)bing\.com$/.test(host)) return;
+  const list = recent().filter(r => r.host !== host); list.unshift({ u, t: String(ti || host).slice(0, 80), host, ic: ic || "" });
+  try { localStorage.setItem(RKEY, JSON.stringify(list.slice(0, 8))); } catch (e) {}
+}
+function drawRecent() {
+  tick();
+  const list = recent(); $("recent").hidden = !list.length;
+  $("rlist").replaceChildren(...list.map(r => {
+    const a = document.createElement("a"), i = document.createElement("i"), s = document.createElement("span"), b = document.createElement("b"), sm = document.createElement("small");
+    i.className = "ic"; setIcon(i, { hist: [r.u], idx: 0, icon: r.ic || "" });
+    b.textContent = r.t; sm.textContent = r.host; s.append(b, sm); a.append(i, s); a.title = r.u;
+    if (!favs().some(f => hostOf(f.u) === r.host)) {
+      const st = document.createElement("button"); st.className = "star"; st.title = "Add to Favorites";
+      st.innerHTML = '<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg>';
+      st.onclick = e => { e.stopPropagation(); const l = favs(); l.push({ n: cap(nameOf(r.host)), u: r.u.replace(/^(https?:\/\/[^/]+).*$/, "$1/") }); setFavs(l); drawRecent(); };
+      a.append(st);
+    }
+    a.onclick = e => e.ctrlKey || e.metaKey ? newTab(r.u, { bg: true }) : go(r.u); a.onauxclick = e => { if (e.button === 1) newTab(r.u, { bg: true }); };
+    return a;
+  }));
+}
+function go(v, t = cur) { const u = toUrl(v); if (!u) return home(t); t.hist = t.hist.slice(0, t.idx + 1); t.hist.push(u); t.idx = t.hist.length - 1; if (t === cur) closeOv(); show(t); }
+function home(t = cur) { if (urlOf(t)) { t.hist = t.hist.slice(0, t.idx + 1); t.hist.push(""); t.idx = t.hist.length - 1; } show(t); }
+function back(t = cur) { if (t.idx > 0) { t.idx--; show(t); } }
+function fwd(t = cur) { if (t.idx < t.hist.length - 1) { t.idx++; show(t); } }
+function reload(t = cur) { const u = urlOf(t); if (!u) return; const y = ytOf(u); if (y) showYt(t, y, u, true); else { if (t.frame) t.frame.frame.hidden = false; show(t); } }
+/* the address as the bar shows it while you're not typing in it: just the site, or what you searched for */
+function pretty(u) {
+  if (!u) return "";
+  try { const x = new URL(u); if (/(^|\.)(bing|google)\.com$/.test(x.hostname) && x.pathname === "/search" && x.searchParams.get("q")) return x.searchParams.get("q"); return x.hostname.replace(/^www\./, ""); } catch (e) { return u; }
+}
+function tell() {
+  const t = cur; if (!t) return;
+  const u = urlOf(t);
+  document.title = u ? (t.title || "Loading…") + " · Apex Browser" : "Apex Browser";
+  $("bk").disabled = t.idx <= 0; $("fw").disabled = t.idx >= t.hist.length - 1;
+  if (document.activeElement !== $("addr")) $("addr").value = pretty(u);
+  $("load").className = t.loading ? "on" : "";
+  post({ lumenWeb: "state", game: t.game || null, url: u, show: pretty(u), title: u ? t.title || hostOf(u) : "Start Page", back: t.idx > 0, fwd: t.idx < t.hist.length - 1, loading: t.loading, tabs: tabs.length, closed: closed.length });
+}
+/* keys (Alt is Lumen's command key): Alt+T new tab, Alt+Shift+T reopen, Alt+W close tab, Alt+1…9 pick a tab, Alt+Shift+[ ]
+   the tab before/after, Alt+[ ] Back/Forward, Alt+R reload, Alt+L the address, Alt+Shift+\ all tabs. Lumen's own Alt
+   shortcuts (switch apps, hide, quit…) are handed up to Lumen. */
+function keys(e) {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return;
+  const c = e.code, s = e.shiftKey;
+  if (c === "AltLeft" || c === "AltRight") return;
+  let ok = true;
+  if (c === "KeyT") s ? reopenTab() : newTab("");
+  else if (c === "KeyW" && !s) closeTab(cur);
+  else if (/^Digit[1-9]$/.test(c) && !s) { const n = +c.slice(5); select(n === 9 ? tabs[tabs.length - 1] : tabs[n - 1]); }
+  else if (c === "BracketLeft") s ? cycle(-1) : back();
+  else if (c === "BracketRight") s ? cycle(1) : fwd();
+  else if (c === "KeyR" && !s) reload();
+  else if (c === "KeyL" && !s) { if (EMBED) post({ lumenWeb: "focus" }); else { $("addr").focus(); } }
+  else if (c === "Backslash" && s) toggleOv();
+  else ok = false;
+  e.preventDefault(); e.stopPropagation();
+  if (!ok) post({ lumenWeb: "key", code: c, key: e.key, shift: s });
+}
+function keyUp(e) { if (e.key === "Alt") post({ lumenWeb: "altup" }); }
+addEventListener("keydown", keys, true); addEventListener("keyup", keyUp, true);
+
+addEventListener("message", e => {
+  if (e.source !== parent || parent === window || !PARENTS.includes(e.origin)) return;
+  const m = e.data; if (!m || typeof m.lumenWeb !== "string") return;
+  if (!parentOrigin) parentOrigin = e.origin;
+  const k = m.lumenWeb;
+  if (k === "go") go(m.url); else if (k === "tab") newTab(m.url); else if (k === "newtab") newTab("");
+  else if (k === "close") closeTab(cur); else if (k === "reopen") reopenTab(); else if (k === "overview") toggleOv();
+  else if (k === "select") { const t = m.n === 9 ? tabs[tabs.length - 1] : tabs[m.n - 1]; if (t) select(t); } else if (k === "next") cycle(1); else if (k === "prev") cycle(-1);
+  else if (k === "back") back(); else if (k === "fwd") fwd(); else if (k === "reload") reload(); else if (k === "home") home();
+  else if (k === "hello") { tell(); if (cur && !urlOf(cur)) askFocus(); }
+});
+
+/* Favorites: the built-in six to start with, then whatever the person adds (+ tile, or ★ on a recent site) or removes (Edit) */
+const FKEY = "lumenWeb:favs";
+const favs = () => { try { const v = JSON.parse(localStorage.getItem(FKEY)); if (Array.isArray(v)) return v.filter(x => x && typeof x.u === "string" && /^https?:\/\//.test(x.u)).slice(0, 40); } catch (e) {} return TILES.map(([n, u]) => ({ n, u })); };
+const setFavs = l => { try { localStorage.setItem(FKEY, JSON.stringify(l)); } catch (e) {} drawFavs(); };
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+function drawFavs() {
+  const tiles = favs().map((f, i) => {
+    const a = document.createElement("a"), T = TILES.find(x => x[1] === f.u), nm = nameOf(hostOf(f.u)), c = T ? T[2] : colourOf(nm);
+    const ic = document.createElement("i"); ic.style.background = `linear-gradient(160deg,${c},${shade(c, 0.62)})`;
+    if (T) ic.innerHTML = `<svg viewBox="0 0 24 24">${T[3]}</svg>`; else ic.textContent = ((f.n || nm)[0] || "?").toUpperCase();
+    const s = document.createElement("span"); s.textContent = f.n || cap(nm);
+    const rm = document.createElement("b"); rm.className = "rm"; rm.title = "Remove from Favorites"; rm.innerHTML = XIC;
+    rm.onclick = e => { e.stopPropagation(); const l = favs(); l.splice(i, 1); setFavs(l); };
+    a.append(ic, s, rm); a.title = f.u;
+    a.onclick = e => { if ($("favp").classList.contains("editing")) return; e.ctrlKey || e.metaKey ? newTab(f.u, { bg: true }) : go(f.u); };
+    a.onauxclick = e => { if (e.button === 1) newTab(f.u, { bg: true }); };
+    return a;
+  });
+  const add = document.createElement("a"); add.className = "add"; add.title = "Add a favorite";
+  add.innerHTML = '<i><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor"><path d="M12 5v14M5 12h14"/></svg></i><span>Add</span>';
+  add.onclick = () => { $("fadd").hidden = false; $("fn").value = ""; $("fu").value = ""; $("fu").classList.remove("bad"); $("fn").focus(); };
+  $("tiles").replaceChildren(...tiles, add);
+}
+$("fadd").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = $("fu").value.trim(), u = /\s/.test(v) || !v ? "" : toUrl(v);
+  if (!u || /(bing|google)\.com\/search/.test(u)) { $("fu").classList.add("bad"); $("fu").focus(); return; }
+  const l = favs(); l.push({ n: $("fn").value.trim().slice(0, 40) || cap(nameOf(hostOf(u))), u }); setFavs(l); $("fadd").hidden = true;
+});
+$("fu").addEventListener("input", () => $("fu").classList.remove("bad"));
+$("fcancel").onclick = () => { $("fadd").hidden = true; };
+$("fedit").onclick = () => { const on = $("favp").classList.toggle("editing"); $("fedit").textContent = on ? "Done" : "Edit"; $("fadd").hidden = true; };
+drawFavs();
+/* the clock and greeting at the top */
+function tick() {
+  if ($("home").hidden) return;
+  const d = new Date(), hr = d.getHours();
+  $("clock").textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]\.?M\.?$/i, "");
+  $("today").textContent = (hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + " · " + d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+}
+setInterval(tick, 1000);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter" && $("q").value.trim()) { const v = $("q").value; $("q").value = ""; e.ctrlKey ? newTab(v, { bg: true }) : go(v); } });
+$("clr").onclick = () => { try { localStorage.removeItem(RKEY); } catch (e) {} drawRecent(); };
+$("who").hidden = P.get("guest") !== "1";
+$("addr").addEventListener("keydown", e => { if (e.key === "Enter") { go($("addr").value); $("addr").blur(); } else if (e.key === "Escape") $("addr").blur(); });
+$("addr").addEventListener("focus", () => { $("addr").value = cur ? urlOf(cur).replace(/^https:\/\//, "") : ""; $("addr").select(); });
+$("addr").addEventListener("blur", () => tell());
+$("bk").onclick = () => back(); $("fw").onclick = () => fwd(); $("rl").onclick = () => reload();
+$("nt").onclick = $("tadd").onclick = $("ovadd").onclick = () => newTab("");
+$("ovb").onclick = toggleOv; $("ovdone").onclick = closeOv;
+$("tabrow").addEventListener("dblclick", e => { if (e.target === $("tabrow")) newTab(""); });
+$("tabs").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("tabrow").scrollLeft += e.deltaY; } }, { passive: true });
+
+/* bring back the tabs from last time (not for a window opened as an extra one), then the address Lumen asked for */
+let keepTabs = false; try { keepTabs = sessionStorage.getItem("lumenWeb:keep") === "1"; sessionStorage.removeItem("lumenWeb:keep"); } catch (e) {} /* reloaded by the engine switch */
+let saved = null; if ((P.get("fresh") !== "1" || keepTabs) && !APPMODE) try { saved = JSON.parse(localStorage.getItem(TKEY)); } catch (e) {}
+const list = saved && Array.isArray(saved.tabs) ? saved.tabs.filter(x => x && typeof x.u === "string" && (!x.u || /^https?:\/\//.test(x.u))).slice(0, 40) : [];
+list.forEach(x => newTab(null, { restore: { hist: [x.u], idx: 0, t: typeof x.t === "string" ? x.t : "", ic: typeof x.ic === "string" ? x.ic : "" }, bg: true, at: tabs.length }));
+if (tabs.length) select(tabs[Math.max(0, Math.min(saved.a | 0, tabs.length - 1))]);
+const first = P.get("u");
+if (first) { if (tabs.length === 1 && !urlOf(tabs[0])) go(first, tabs[0]); else newTab(first, { at: tabs.length }); }
+else if (!tabs.length) newTab("");
+})();
+</script>
+</body>
+</html>
