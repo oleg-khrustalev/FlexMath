@@ -543,8 +543,8 @@ function musicGuardFn(){
 
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('apex_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('apex_'+k,JSON.stringify(v))}catch(e){}}};
-const DEF_WISP='wss://wisp.mercurywork.shop/';
-let S=Object.assign({theme:'onyx',bg:'orbs',blur:26,motion:true,wisp:DEF_WISP,engine:'google',h24:false,cloak:'none',cTitle:'',panicKey:'',panicUrl:'https://classroom.google.com',leave:false,eng:'auto',cursor:'ring',askTab:true},LS.get('settings',{}));if(!LS.get('gs',0)){LS.set('gs',1);if(S.engine==='bubber'){S.engine='google';LS.set('settings',S)}}
+const DEF_WISP='wss://curl-wisp.wasmer.app/';const OLD_WISP='wss://wisp.mercurywork.shop/';
+let S=Object.assign({theme:'onyx',bg:'orbs',blur:26,motion:true,wisp:DEF_WISP,engine:'google',h24:false,cloak:'none',cTitle:'',panicKey:'',panicUrl:'https://classroom.google.com',leave:false,eng:'auto',cursor:'ring',askTab:true},LS.get('settings',{}));if(S.wisp===OLD_WISP)S.wisp=DEF_WISP;if(!LS.get('gs',0)){LS.set('gs',1);if(S.engine==='bubber'){S.engine='google';LS.set('settings',S)}}
 const save=()=>LS.set('settings',S);
 const ENG={bubber:['Bubber Search','https://bubbersearchforbubberbrowser.wasmer.app/#q='],google:['Google','https://www.google.com/search?q='],ddg:['DuckDuckGo','https://duckduckgo.com/?q='],brave:['Brave','https://search.brave.com/search?q='],bing:['Bing','https://www.bing.com/search?q=']};
 const ic=n=>'<svg class="i"><use href="#s-'+n+'"/></svg>';
@@ -567,7 +567,7 @@ function prep(h,id){
  if(SKINNED.includes(id)){h=h.replace(/<style id="cobalt-skin">[\s\S]*?<\/style>\s*<style>\*\{text-shadow:none!important\}[\s\S]*?<\/style>/,'').split('#0b2a75').join('rgba(255,255,255,.22)');
   const sk='<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet"><style id="apex-skin">'+SKIN+'</style>';
   h=/<\/head>/i.test(h)?h.replace(/<\/head>/i,()=>sk+'</head>'):h+sk}
- if(S.wisp&&S.wisp!==DEF_WISP)h=h.split(DEF_WISP).join(S.wisp);
+ h=h.split(OLD_WISP).join(S.wisp||DEF_WISP);
  let head='';
  if(S.panicKey)head+='<script>addEventListener("keydown",function(e){var c=(e.ctrlKey?"Ctrl+":"")+(e.altKey?"Alt+":"")+(e.shiftKey?"Shift+":"")+e.key;if(c==='+JSON.stringify(S.panicKey)+'){e.preventDefault();top.location.replace('+JSON.stringify(S.panicUrl||'https://classroom.google.com')+')}},true)<\/script>';
  if(S.cursor&&S.cursor!=='off'&&typeof curCss==='function')head+=curCss();if(id==='music')head=('<script>('+musicGuardFn+')()<\/script><script>('+musicProxyFn+')('+JSON.stringify(MUSIC_PROXY_HOSTS)+','+JSON.stringify(MUSIC_REMAP)+','+JSON.stringify(MUSIC_POOL)+')<\/script>')+head;
@@ -745,7 +745,7 @@ function engineState(){
   EN.st={sw,why,rj,peb,web};return EN.st})()}
 const engineOK=id=>{const e=ENGINES.find(x=>x.id===id);return !!e&&(!e.sw||!!(EN.st&&EN.st.sw))&&(!e.rj||!!(EN.st&&EN.st.rj))};
 const engineWhy=id=>{const e=ENGINES.find(x=>x.id===id);return e&&e.sw&&!engineOK(id)?(EN.st?(e.rj&&EN.st.sw?'The rj folder (or the Ramjet part of sw.js) is missing next to this page.':EN.st.why):'Checking for sw.js…'):''};
-function curEngine(){const w=S.eng;if(w&&w!=='auto'&&engineOK(w))return w;return engineOK('sj')?'sj':'cobalt'}
+function curEngine(){const w=S.eng;if(w&&w!=='auto'&&engineOK(w))return w;return engineOK('sj')?'sj':'pebble'}
 if(IS_FILE)EN.st={sw:false,why:'This is a single file (file://). Host it with sw.js beside it to use Ultraviolet and Scramjet.'};
 engineState().then(st=>{if($('#set').classList.contains('on'))buildSet();if(typeof lkEnv==='function')lkEnv();/* warm the proxy up in the background so the first site opens fast */if(st.sw)setTimeout(()=>ensureProxy().catch(()=>{}),2500)});
 
@@ -762,6 +762,8 @@ async function warmNet(){
 /* the next relay server, for a page that came back as the proxy's own error page */
 async function nextRelay(){RI=(RI+1)%RELAYS.length;await tmo(bmc.setTransport(LTX,[{websocket:RELAYS[RI]}]),25000,'Switching relay');await warmNet()}
 function proxyBad(f){try{const d=f.contentDocument;if(!d)return false;const t=(d.body&&d.body.innerText||'').slice(0,400);return (d.title==='Error'&&/Failed to load|Internal Server Error/i.test(t))||/^Internal Service Worker Error/.test(t.trim())||(d.title==='Scramjet'&&!!d.querySelector('a[href*="MercuryWorkshop/scramjet"]'))}catch(e){return false}}
+/* the first relay (the user's own) gets a short, exclusive try; only if it does not answer do the others race */
+function pickRelayFirst(list){const probe=(u,ms)=>new Promise((ok,no)=>{let ws;try{ws=new WebSocket(u)}catch(e){return no(e)}const k=setTimeout(()=>{try{ws.close()}catch(e){}no(new Error('timeout'))},ms);ws.onopen=()=>{clearTimeout(k);try{ws.close()}catch(e){}ok(u)};ws.onerror=()=>{clearTimeout(k);no(new Error('refused'))}});return probe(list[0],5000).catch(()=>list.length>1?pickRelay(list.slice(1)):Promise.reject(new Error('Every relay server is blocked on this network')))}
 function pickRelay(list){return new Promise((ok,no)=>{let left=list.length,done=false;list.forEach(u=>{let ws;const fail=()=>{if(--left===0&&!done)no(new Error('Every relay server is blocked on this network'))};try{ws=new WebSocket(u)}catch(e){return fail()}const k=setTimeout(()=>{try{ws.close()}catch(e){}fail()},8000);ws.onopen=()=>{clearTimeout(k);try{ws.close()}catch(e){}if(!done){done=true;ok(u)}};ws.onerror=()=>{clearTimeout(k);fail()}})})}
 /* starts everything Ultraviolet and Scramjet share: the helper, the network layer (bare-mux + libcurl) and the two page-side halves */
 function ensureProxy(){
@@ -776,8 +778,8 @@ function ensureProxy(){
   await tmo(reg.update().catch(()=>{}),6000,'Updating the helper').catch(()=>{});
   for(let i=0;i<50&&(reg.installing||reg.waiting);i++)await new Promise(r=>setTimeout(r,100));
   await navigator.serviceWorker.ready;
-  RELAYS=[...new Set([S.wisp&&S.wisp!==DEF_WISP?S.wisp:'','wss://curl-wisp.wasmer.app/','wss://anura.pro/',DEF_WISP].filter(Boolean))];
-  const relay=await pickRelay(RELAYS);RI=Math.max(0,RELAYS.indexOf(relay));
+  RELAYS=[...new Set([S.wisp||DEF_WISP,DEF_WISP,'wss://anura.pro/',OLD_WISP].filter(Boolean))];
+  const relay=await pickRelayFirst(RELAYS);RI=Math.max(0,RELAYS.indexOf(relay));
   bmc=new BareMux.BareMuxConnection(new URL('sw.js?helper=1',location.href).href);
   await tmo(bmc.setTransport(LTX,[{websocket:relay}]),25000,'Connecting to the relay');
   await warmNet();
@@ -786,7 +788,7 @@ const uvAddr=u=>__uv$config.prefix+__uv$config.encodeUrl(u);
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 /* one entry point for "open this address": picks the engine and opens it in a window */
 function openVia(u,title,eng,opts){
- eng=eng||curEngine();if(!engineOK(eng))eng='cobalt';
+ eng=eng||curEngine();if(!engineOK(eng))eng='pebble';
  const e=ENGINES.find(x=>x.id===eng);title=title||hostOf(u);
  if(e.app)return(opts&&opts.game&&e.app==='browser')?openGameBrowser(u,title):openApp(e.app,'#'+u);
  recent('u:'+u,title);
