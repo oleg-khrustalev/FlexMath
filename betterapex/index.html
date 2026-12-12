@@ -708,8 +708,8 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()===
 /* ---- wiring ---- */
 $$('.rb[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));$$('.rb[data-app]').forEach(b=>b.onclick=()=>openApp(b.dataset.app));$('#palbtn').onclick=palOpen;$('#setbtn').onclick=openSet;$('#scrim').onclick=()=>{closeSet()};
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')search(e.target.value)});
-function homePick(){const el=$('#hpick');if(!el)return;const cur=(!S.eng||S.eng==='auto')?'auto':S.eng;el.innerHTML=[['auto','Auto'],['sj','Scramjet'],['uv','Ultraviolet'],['rj','Ramjet']].map(([k,n])=>{const ok=k==='auto'||engineOK(k);return '<button type="button" data-hp="'+k+'" class="'+(cur===k?'on':'')+'"'+(ok?'':' disabled')+'>'+n+'</button>'}).join('')}
-$('#hpick').addEventListener('click',e=>{const b=e.target.closest('[data-hp]');if(!b||b.disabled)return;S.eng=b.dataset.hp;save();homePick()});
+function homePick(){const el=$('#hpick');if(!el)return;const cur=(!S.eng||S.eng==='auto')?'lg':S.eng;el.innerHTML=[['lg','LookingGlass'],['sj','Scramjet'],['rj','Ramjet']].map(([k,n])=>{const ok=engineOK(k);return '<button type="button" data-hp="'+k+'" class="'+(cur===k?'on':'')+'"'+(ok?'':' disabled')+'>'+n+'</button>'}).join('')}
+$('#hpick').addEventListener('click',e=>{const b=e.target.closest('[data-hp]');if(!b||b.disabled)return;const k=b.dataset.hp,was=(!S.eng||S.eng==='auto')?'lg':S.eng;S.eng=k;save();homePick();if(k!==was)toast(k==='lg'?'Websites now open in LookingGlass. The first start downloads it (about 90 MB).':k==='rj'?'Websites now open with Ramjet, a faster Scramjet.':'Websites now open with Scramjet.')});
 document.addEventListener('click',e=>{if(e.target.closest('[data-k="eng"]'))setTimeout(homePick,60)});
 setTimeout(()=>{homePick();engineState().then(homePick)},0);$('#bq').addEventListener('keydown',e=>{if(e.key==='Enter')search(e.target.value)});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-go],[data-q],[data-u],[data-r],[data-s],[data-t].tg,#rnd1,#rnd2');if(!t)return;
@@ -732,6 +732,7 @@ const DC_PRESET={"g":"1576625189167567039","c":"1576625189989384348","n":"Apex",
 const IS_FILE=location.protocol==='file:';
 const MW='https://cdn.jsdelivr.net/npm/@mercuryworkshop/',SJCDN=MW+'scramjet@1.1.0/dist/',BMCDN=MW+'bare-mux@2.1.9/dist/',LTX=MW+'libcurl-transport@1.5.2/dist/index.mjs';
 const ENGINES=[
+ {id:'lg',n:'LookingGlass',d:'Gamma\'s default: real Firefox (the Proxyfox engine by CodedbyZach, zaka13alt and cdrlol) in a tab. The first start downloads about 90 MB. Needs Chrome, Edge or Brave 137 or newer.',lg:1},
  {id:'apexb',n:'Apex Browser',d:'The Apex-themed tabbed browser. It starts Scramjet by itself. Needs an internet connection to the Apex helper pages.',app:'fastweb'},
  {id:'sj',n:'Scramjet',d:'Fast modern proxy. Needs the sw.js helper.',sw:1},
  {id:'uv',n:'Ultraviolet',d:'The classic proxy. Needs the sw.js helper.',sw:1},
@@ -751,12 +752,14 @@ function engineState(){
   else if(!('serviceWorker' in navigator)||!isSecureContext)why='This browser or address cannot run a service worker (needs https or localhost).';
   else{try{const r=await fetch(new URL('sw.js',location.href),{cache:'no-store'});const t=r.ok?await r.text():'';if(/UVServiceWorker/.test(t)&&/ScramjetServiceWorker/.test(t)){sw=true;if(/ramjetController/.test(t)){try{rj=(await fetch(new URL('rj/controller/controller.api.js',location.href),{method:'HEAD',cache:'no-store'})).ok}catch(e){}}
    const has=async p=>{try{return (await fetch(new URL(p,location.href),{method:'HEAD',cache:'no-store'})).ok}catch(e){return false}};
-   peb=await has('pebble/sw.js');web=await has('web/sw.js')}else why='sw.js is missing next to this page.'}catch(e){why='sw.js is missing next to this page.'}}
+   peb=await has('pebble/sw.js');web=await has('web/sw.js');EN.lgHere=await has('lookingglass.html')}else why='sw.js is missing next to this page.'}catch(e){why='sw.js is missing next to this page.'}}
   EN.st={sw,why,rj,peb,web};return EN.st})()}
-const engineOK=id=>{const e=ENGINES.find(x=>x.id===id);return !!e&&(!e.sw||!!(EN.st&&EN.st.sw))&&(!e.rj||!!(EN.st&&EN.st.rj))};
-const engineWhy=id=>{const e=ENGINES.find(x=>x.id===id);return e&&e.sw&&!engineOK(id)?(EN.st?(e.rj&&EN.st.sw?'The rj folder (or the Ramjet part of sw.js) is missing next to this page.':EN.st.why):'Checking for sw.js…'):''};
+const LG_OK=typeof WebAssembly==='object'&&typeof WebAssembly.promising==='function'&&typeof WebAssembly.Suspending==='function';
+const engineOK=id=>{const e=ENGINES.find(x=>x.id===id);return !!e&&(!e.lg||LG_OK)&&(!e.sw||!!(EN.st&&EN.st.sw))&&(!e.rj||!!(EN.st&&EN.st.rj))};
+const engineWhy=id=>{const e=ENGINES.find(x=>x.id===id);if(e&&e.lg&&!LG_OK)return 'LookingGlass needs Chrome, Edge or Brave 137 or newer.';return e&&e.sw&&!engineOK(id)?(EN.st?(e.rj&&EN.st.sw?'The rj folder (or the Ramjet part of sw.js) is missing next to this page.':EN.st.why):'Checking for sw.js…'):''};
 /* Automatic = the Apex Browser (Scramjet starts by itself). Games keep a plain Scramjet window when the helper is next to this page. */
-function curEngine(game){const w=S.eng;if(w&&w!=='auto'&&engineOK(w))return w;if(game&&engineOK('sj'))return 'sj';return 'apexb'}
+/* like Gamma: websites open in LookingGlass unless another engine is picked (games keep Scramjet; LookingGlass is one big Firefox for websites) */
+function curEngine(game){const w=S.eng;if(w&&w!=='auto'&&engineOK(w)&&!(game&&w==='lg'))return w;if(game&&engineOK('sj'))return 'sj';if(!game&&engineOK('lg'))return 'lg';return 'apexb'}
 if(IS_FILE)EN.st={sw:false,why:'This is a single file (file://). Host it with sw.js beside it to use Ultraviolet and Scramjet.'};
 engineState().then(st=>{if($('#set').classList.contains('on'))buildSet();if(typeof lkEnv==='function')lkEnv();/* warm the proxy up in the background so the first site opens fast */if(st.sw)setTimeout(()=>ensureProxy().catch(()=>{}),2500)});
 
@@ -801,6 +804,7 @@ const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){re
 function openVia(u,title,eng,opts){
  eng=eng||curEngine(opts&&opts.game);if(!engineOK(eng))eng='pebble';
  const e=ENGINES.find(x=>x.id===eng);title=title||hostOf(u);
+ if(eng==='lg')return openLG(u,title);
  /* Google needs a full browser engine (the Apex Browser has one); the small single-file engines get a search that answers them */
  if(e.app&&e.app!=='fastweb'&&u.indexOf('https://www.google.com/search?q=')===0)u=(eng==='cobalt'?'https://bubbersearchforbubberbrowser.wasmer.app/#q=':'https://www.bing.com/search?q=')+u.slice(32);
  if(e.app)return(opts&&opts.game&&e.app==='browser')?openGameBrowser(u,title):openApp(e.app,'#'+u);
@@ -813,6 +817,20 @@ function openVia(u,title,eng,opts){
    w.f.addEventListener('load',()=>{setTimeout(async()=>{if(tries<2&&proxyBad(w.f)){tries++;try{await nextRelay();go()}catch(e){}}},400)});
    if(opts&&opts.game)gameWatch(w,title,()=>cur,(x,nu)=>{cur=x;if(nu)cu=nu;go()},()=>cu,opts.fresh);
   }catch(err){if(opts&&opts.game){toast('The proxy could not start here ('+err.message+'), so '+title+' opened directly');let nu=u;try{if(opts.fresh)nu=await opts.fresh()}catch(x){}w.f.src=nu;return}toast('Could not start '+e.n+': '+err.message+' Using Cobalt.');w.f.src='about:blank';closeWin(w);(opts&&opts.game)?openGameBrowser(u,title):openApp('browser','#'+u)}})}
+/* LookingGlass (Gamma's default engine): one Firefox window for everything, framed from lookingglass.html beside this page
+   (or the FlexMath copy on GitHub Pages). Its bridge (lookingglass-kestrel.js, the same as Gamma's) opens the address once
+   Firefox is up and takes {kestrel:1,go} for new sites, which become Firefox tabs inside it. */
+const LG_HOME='https://oleg-khrustalev.github.io/FlexMath/betterapex/lookingglass.html';
+const lgUrl=()=>!IS_FILE&&EN.lgHere?new URL('lookingglass.html',location.href).href:LG_HOME;
+function openLG(u,title){
+ recent('u:'+u,title);
+ const ex=wins.find(w=>w.key==='xlg');
+ if(ex){try{ex.f.contentWindow.postMessage({kestrel:1,go:u,tab:true},'*')}catch(e){}ex.lgu=u;focus(ex);return ex}
+ return mk('LookingGlass','xlg',w=>{w.lgu=u;w.f.setAttribute('allow',w.f.getAttribute('allow')+';cross-origin-isolated');w.f.src=lgUrl()+'?kestrel=1#'+encodeURIComponent(u)})}
+addEventListener('message',e=>{const m=e.data;if(!m||!m.kestrelTab||!m.fx)return;const w=wins.find(x=>x.key==='xlg'&&x.f.contentWindow===e.source);if(!w)return;
+ if(m.booted)w.lgBoot=1;
+ if(m.title&&m.title!==w.title){w.title=m.title;tabs()}
+ if(m.error&&!w.lgBoot&&!w.lgFail){w.lgFail=1;toast(m.error+'. Opening it in the Apex Browser instead.');const u=w.lgu;closeWin(w);if(u)openVia(u,hostOf(u),'apexb')}});
 /* Opens one of the built-in pages in a window. As a blob: address it can take a #address; but a blob made inside a file:// page
    has no storage, which left Curl and the other single-file browsers blank, so from a file the page goes in as srcdoc (it keeps
    the file's storage) and the #address is set by a line at the top of it. */
@@ -948,6 +966,7 @@ function engineRows(){
  let h=row('Where Apex is running',(st&&!st.sw)?esc(st.why):'Ultraviolet, Scramjet'+(st&&st.rj?' and Ramjet':'')+' are on.','<b style="font-weight:600;white-space:nowrap">'+env+'</b>');
  h+='<div style="padding:12px 0 8px;font-size:14px">Browsing engine<small style="display:block;color:var(--mu);font-size:12px">For websites, links and games that need a proxy. Using now: <b>'+now.n+'</b></small></div>';
  h+='<div class="opts"><button data-k="eng" data-v="auto" class="'+(!S.eng||S.eng==='auto'?'on':'')+'">Auto</button>'+ENGINES.map(e=>{const ok=engineOK(e.id);return '<button data-k="eng" data-v="'+e.id+'" class="'+(S.eng===e.id?'on':'')+'"'+(ok?'':' disabled')+' title="'+esc(ok?e.d:(engineWhy(e.id)||e.d))+'">'+e.n+'</button>'}).join('')+'</div>';
+ h+='<small style="display:block;color:var(--mu);font-size:12px;margin-top:8px">Auto = LookingGlass for websites, like Gamma (Scramjet for games). LookingGlass is built from <a href="https://github.com/The-Unblocked-Initiative-Repo-Access/proxyfox-html-public" target="_blank" rel="noopener" style="color:inherit">Proxyfox</a>, made by CodedbyZach, zaka13alt and cdrlol.</small>';
  if(st&&!st.sw)h+='<small style="display:block;color:var(--mu);font-size:12px;margin-top:8px">Ultraviolet and Scramjet are off here. Cobalt, Warp, Pebble and Curl are single-file engines and work without sw.js.</small>';
  return h}
 const cursorRows=()=>row('Custom cursor','Follows your mouse across Apex',opts('cursor',Object.entries(CUR_STYLES)));
